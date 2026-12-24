@@ -248,6 +248,32 @@
         return spots;
     }
 
+    // 황금 사과를 모으면 열리는 품종. 점수에는 영향이 없다.
+    const VARIETY_NEEDS = Object.freeze([0, 10, 30, 60]);
+
+    function openVarieties(gold) {
+        return VARIETY_NEEDS.filter((need) => need <= (Number(gold) || 0)).length;
+    }
+
+    // 기기 시간으로 오늘 날짜. 자정이 지나면 새 상자가 나온다.
+    function dayKey(date = new Date()) {
+        return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((part) => String(part).padStart(2, '0')).join('-');
+    }
+
+    function dailySeed(day) {
+        let hash = 2166136261;
+        for(const char of `apple ${day}`) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
+        return hash >>> 0;
+    }
+
+    // 어제에 이어 오늘도 했으면 하루 늘어난다. 하루라도 거르면 1부터 다시 센다.
+    function nextStreak(record, day) {
+        if(record?.day === day) return record;
+        const [year, month, date] = day.split('-').map(Number);
+        const kept = record?.day === dayKey(new Date(year, month - 1, date - 1));
+        return { day, streak: kept ? record.streak + 1 : 1 };
+    }
+
     // 5초마다의 점수. 최고 기록이나 친구 기록과 같은 시점을 비교한다.
     function paceOf(hits, seconds) {
         const pace = [];
@@ -338,6 +364,11 @@
         unpackPace,
         goalText,
         BOX_SIZE,
+        VARIETY_NEEDS,
+        openVarieties,
+        dayKey,
+        dailySeed,
+        nextStreak,
         resultMessage,
         goldCount,
         isFever,

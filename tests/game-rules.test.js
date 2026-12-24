@@ -25,6 +25,11 @@ const {
     unpackPace,
     goalText,
     BOX_SIZE,
+    VARIETY_NEEDS,
+    openVarieties,
+    dayKey,
+    dailySeed,
+    nextStreak,
     resultMessage,
     goldCount,
     isFever,
@@ -167,6 +172,29 @@ test('최고 기록과 같은 시점의 점수를 비교한다', () => {
     assert.equal(goalText({ score: 15, target: 20, pace, elapsed: 50, left: 10 }), '최고까지 5');
     assert.equal(goalText({ score: 21, target: 20 }), '새 기록');
     assert.equal(goalText({ score: 21, target: 20, name: '목표' }), '목표 넘음');
+});
+
+test('황금 사과를 모으면 품종이 차례로 열린다', () => {
+    assert.equal(openVarieties(0), 1);
+    assert.equal(openVarieties(Number.NaN), 1);
+    assert.equal(openVarieties(VARIETY_NEEDS[1] - 1), 1);
+    assert.equal(openVarieties(VARIETY_NEEDS[1]), 2);
+    assert.equal(openVarieties(9999), VARIETY_NEEDS.length);
+});
+
+test('오늘의 상자는 날짜마다 다르고 같은 날에는 누구에게나 같다', () => {
+    assert.equal(dayKey(new Date(2027, 0, 5, 23, 59)), '2027-01-05');
+    assert.equal(dailySeed('2027-01-05'), dailySeed('2027-01-05'));
+    const seeds = Array.from({ length: 400 }, (_, i) => dailySeed(dayKey(new Date(2027, 0, 1 + i))));
+    assert.equal(new Set(seeds).size, 400);
+});
+
+test('연속 도전은 하루도 거르지 않아야 이어진다', () => {
+    const first = nextStreak(null, '2026-12-31');
+    assert.deepEqual(first, { day: '2026-12-31', streak: 1 });
+    assert.deepEqual(nextStreak(first, '2026-12-31'), first);
+    assert.deepEqual(nextStreak(first, '2027-01-01'), { day: '2027-01-01', streak: 2 });
+    assert.deepEqual(nextStreak({ day: '2026-12-29', streak: 9 }, '2026-12-31'), { day: '2026-12-31', streak: 1 });
 });
 
 test('모두 따면 걸린 시간을 알려 준다', () => {

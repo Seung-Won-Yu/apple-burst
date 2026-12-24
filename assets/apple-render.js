@@ -104,6 +104,7 @@
         uniform sampler2D uLabel; uniform vec4 uDecal; // x: 켬, y: 배율, zw: 중심
         uniform float uSeed, uDew, uDetail, uGold;
         uniform vec3 uInk;
+        uniform vec3 uGround, uCrown, uSkin, uDeep, uBleed; // 품종 색: 바탕, 꼭지 둘레, 밝은 껍질, 짙은 껍질, 속에서 비치는 빛
         uniform mat3 uRot, uFace;
         ${NOISE}
         const vec3 KEY = vec3(-0.52, 0.66, 0.54);
@@ -144,10 +145,10 @@
                 float fine = noise(vec2(ring.x * 44.0 + uSeed, ring.y * 44.0 + t * 2.4));
                 float blush = clamp(0.92 + (wide - 0.5) * 0.75 - top * 0.62 - bot * 0.55, 0.0, 1.0);
                 blush = clamp(blush + (streak - 0.5) * 0.55 * (0.35 + top + bot), 0.0, 1.0);
-                vec3 gold = mix(vec3(0.72, 0.47, 0.10), vec3(0.58, 0.55, 0.14), top);
-                vec3 red = mix(vec3(0.62, 0.028, 0.014), vec3(0.27, 0.004, 0.010), clamp(streak * 1.15 - 0.08 + (wide - 0.5) * 1.2, 0.0, 1.0));
-                red *= 0.90 + 0.22 * fine;
-                col = mix(gold, red, smoothstep(0.10, 0.72, blush));
+                vec3 ground = mix(uGround, uCrown, top);
+                vec3 skin = mix(uSkin, uDeep, clamp(streak * 1.15 - 0.08 + (wide - 0.5) * 1.2, 0.0, 1.0));
+                skin *= 0.90 + 0.22 * fine;
+                col = mix(ground, skin, smoothstep(0.10, 0.72, blush));
                 vec3 honey = mix(vec3(0.80, 0.27, 0.006), vec3(0.95, 0.45, 0.022), clamp(streak * 1.25, 0.0, 1.0));
                 honey = mix(honey, vec3(0.72, 0.12, 0.008), smoothstep(0.50, 0.86, wide) * 0.6);
                 col = mix(col, honey, uGold);
@@ -161,7 +162,7 @@
                 // 꼭지 그림자
                 vec2 sh = vObj.xz - vec2(0.10, -0.10); float sd = abs(dot(sh, normalize(vec2(0.62, 0.50))));
                 ao *= 1.0 - 0.45 * smoothstep(0.075, 0.0, sd) * step(0.0, sh.x) * smoothstep(0.78, 0.84, t);
-                sss = 0.34; bleed = mix(vec3(0.62, 0.06, 0.02), vec3(0.62, 0.22, 0.01), uGold);
+                sss = 0.34; bleed = mix(uBleed, vec3(0.62, 0.22, 0.01), uGold);
 
                 col = mix(col, uInk, ink);
                 ao = mix(ao, 1.0, ink); bleed *= 1.0 - ink;
@@ -268,6 +269,8 @@
         ];
     }
 
+    const RED = Object.freeze({ ground: [0.72, 0.47, 0.10], crown: [0.58, 0.55, 0.14], skin: [0.62, 0.028, 0.014], deep: [0.27, 0.004, 0.010], bleed: [0.62, 0.06, 0.02] });
+
     function create() {
         const canvas = document.createElement('canvas');
         canvas.width = canvas.height = 16;
@@ -339,7 +342,7 @@
         return {
             canvas, maxSize,
             lost: () => gl.isContextLost(),
-            drawApple({ width, height, slot = 0, slots = 1, leaf = true, scale = 0.86, x = 0, y = 0, pitch = 0.32, yaw = 0, roll = 0, face = null, squash = [1, 1], text = '', font = "900 $px sans-serif", decal = 1.0, decalY = 0, seed = 0, dew = 0, detail = 1, gold = 0, ink = [0.95, 0.92, 0.84] }) {
+            drawApple({ width, height, slot = 0, slots = 1, leaf = true, scale = 0.86, x = 0, y = 0, pitch = 0.32, yaw = 0, roll = 0, face = null, squash = [1, 1], text = '', font = "900 $px sans-serif", decal = 1.0, decalY = 0, seed = 0, dew = 0, detail = 1, gold = 0, ink = [0.95, 0.92, 0.84], colors = RED }) {
                 // slots > 1이면 가로로 이어 붙인 칸 중 slot번째에 그린다. 첫 칸에서만 지운다.
                 if(slot === 0) begin(width * slots, height);
                 gl.viewport(slot * width, 0, width, height);
@@ -361,6 +364,7 @@
                 gl.uniform1f(apple.u('uDetail'), detail);
                 gl.uniform1f(apple.u('uGold'), gold);
                 gl.uniform3f(apple.u('uInk'), ...ink);
+                [['uGround', 'ground'], ['uCrown', 'crown'], ['uSkin', 'skin'], ['uDeep', 'deep'], ['uBleed', 'bleed']].forEach(([name, key]) => gl.uniform3f(apple.u(name), ...colors[key]));
                 gl.uniform4f(apple.u('uDecal'), text ? 1 : 0, decal, 0, decalY);
                 if(text) {
                     gl.activeTexture(gl.TEXTURE0);

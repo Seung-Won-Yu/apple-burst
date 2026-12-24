@@ -64,7 +64,8 @@
         .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
         #app { position: fixed; inset: 0; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-        #tray, #stage { position: absolute; pointer-events: none; }
+        #tray, #rest, #stage { position: absolute; pointer-events: none; }
+        body:not([data-screen="game"]) #rest { visibility: hidden; }
         #stage { inset: 0; z-index: 2; width: 100%; height: 100%; }
         #tray {
             box-shadow: 0 1px 0 rgba(255,255,255,0.55) inset, 0 18px 34px -14px rgba(31, 56, 26, 0.42), 0 3px 8px rgba(31, 56, 26, 0.16);
@@ -115,16 +116,25 @@
         .challenge { margin-top: 8px; color: var(--red); word-break: keep-all; }
         .hero-slot { flex: 1; min-height: 0; margin-inline: calc(var(--edge) * -1); }
         .best { display: flex; align-items: baseline; justify-content: space-between; padding-bottom: 12px; }
-        .best:has(+ .best:not([hidden])) { padding-bottom: 0; }
         .best span { color: var(--muted); }
-        .mode-picker { position: relative; display: grid; grid-template-columns: 1fr 1fr; margin-bottom: 8px; border-radius: var(--radius); background: var(--well); }
+        .mode-picker { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); margin-bottom: 8px; border-radius: var(--radius); background: var(--well); }
         .mode-picker::before {
-            content: ""; position: absolute; inset: 4px auto 4px 4px; width: calc(50% - 4px); border-radius: 10px;
+            content: ""; position: absolute; inset: 4px auto 4px 4px; width: calc((100% - 8px) / 3); border-radius: 10px;
             background: #f8fbf2; box-shadow: 0 1px 3px rgba(22, 48, 31, 0.18);
             transition: transform 0.26s var(--ease-out);
         }
-        .mode-picker[data-mode="classic"]::before { transform: translateX(100%); }
-        .mode-btn { position: relative; min-height: var(--control); border: 0; background: transparent; color: var(--muted); cursor: pointer; border-radius: var(--radius); }
+        .mode-picker[data-mode="rush"]::before { transform: translateX(100%); }
+        .mode-picker[data-mode="classic"]::before { transform: translateX(200%); }
+        /* 품종 고르기: 잠긴 품종은 그림자로만 보인다. */
+        .orchard { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 8px; }
+        .orchard p { min-width: 0; line-height: 1.35; word-break: keep-all; }
+        #variety-note { display: block; color: var(--muted); font-size: var(--t-note); }
+        #varieties { display: flex; flex: none; margin-right: -4px; }
+        .variety { display: grid; place-items: center; width: 44px; height: 48px; padding: 0; border: 0; border-radius: 12px; background: transparent; cursor: pointer; }
+        .variety canvas { width: 44px; height: 44px; transform: scale(0.78); transition: transform 0.24s var(--ease-out); }
+        .variety[aria-pressed="true"] canvas { transform: scale(1.04); }
+        .variety:active canvas { transform: scale(0.7); }
+        .mode-btn { position: relative; min-height: var(--control); padding: 0; white-space: nowrap; border: 0; background: transparent; color: var(--muted); cursor: pointer; border-radius: var(--radius); }
         .mode-btn[aria-pressed="true"] { color: var(--ink); }
         #start-button { width: 100%; }
         .intro { position: relative; }
@@ -146,8 +156,8 @@
         #combo-text { font-weight: 900; line-height: 1.2; white-space: nowrap; }
         .combo-line { height: 3px; margin-top: 6px; border-radius: 2px; background: var(--line); overflow: hidden; }
         .combo-line i { display: block; height: 100%; border-radius: 2px; background: var(--red); transform-origin: left; }
-        .time-track { grid-column: 1 / -1; height: 4px; margin-top: 10px; border-radius: 2px; background: var(--line); overflow: hidden; }
-        #time-bar { height: 100%; border-radius: 2px; background: var(--ink); transform-origin: left; }
+        .time-track { grid-column: 1 / -1; height: 6px; margin-top: 10px; border-radius: 3px; background: var(--line); overflow: hidden; }
+        #time-bar { height: 100%; border-radius: 3px; background: var(--ink); transform-origin: left; }
         #hud.urgent #v-time, #hud.urgent .hud-time small { color: var(--red); }
         #hud.urgent #time-bar { background: var(--red); }
         .hud-note.new { color: var(--red); }
@@ -181,6 +191,8 @@
         .facts div { display: flex; gap: 5px; }
         .facts dd { margin: 0; color: var(--ink); font-variant-numeric: tabular-nums; }
         .pile-slot { flex: 1; min-height: 0; }
+        #res-unlock { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+        #res-unlock canvas { flex: none; width: 36px; height: 36px; margin-left: -4px; }
         .result-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
         .result-actions .primary { grid-column: 1 / -1; }
         #screen-result.locked button { pointer-events: none; }
@@ -213,18 +225,20 @@
         }
         /* PC: 글과 버튼은 왼쪽 한 줄기, 사과는 나머지 화면 전체 */
         @media (min-width: 900px) and (pointer: fine) {
-            :root { --t-body: 1.125rem; --t-note: 0.875rem; --t-title: 4rem; --t-figure: 2.5rem; --t-score: 11rem; --control: 56px; --column: 340px; --top: 40px; --bottom: 40px; }
+            :root { --t-body: 1.125rem; --t-note: 1rem; --t-title: 4rem; --t-figure: 2.5rem; --t-score: 11rem; --control: 56px; --column: 340px; --top: 40px; --bottom: 40px; }
             #screen-start { display: grid; grid-template-columns: var(--column); align-content: center; }
             .lead { margin-top: 12px; }
             .hero-slot { position: absolute; margin: 0; left: calc(var(--edge) + var(--column) * 0.86); right: 0; top: 0; bottom: 0; }
             .controls { margin-top: 48px; }
             #screen-result { justify-content: flex-start; padding-top: clamp(28px, 7dvh, 72px); }
             .pile-slot { display: none; }
+            .time-track { height: 8px; border-radius: 4px; }
+            #time-bar { border-radius: 4px; }
             .result-actions { display: flex; margin-top: 28px; }
             .result-actions .primary { min-width: 200px; }
         }
         @media (min-width: 1700px) and (min-height: 900px) and (pointer: fine) {
-            :root { --t-body: 1.25rem; --t-note: 1rem; --t-title: 5rem; --t-figure: 3rem; --t-score: 13rem; --control: 64px; --column: 400px; }
+            :root { --t-body: 1.25rem; --t-note: 1.125rem; --t-title: 5rem; --t-figure: 3rem; --t-score: 13rem; --control: 64px; --column: 400px; }
         }
         @media (min-width: 900px) and (max-height: 700px) and (pointer: fine) {
             :root { --t-title: 3.25rem; --t-score: 8rem; --control: 50px; --top: 20px; --bottom: 20px; }
@@ -243,6 +257,7 @@
 
 <main id="app">
     <canvas id="tray" aria-hidden="true"></canvas>
+    <canvas id="rest" aria-hidden="true"></canvas>
     <canvas id="stage" role="img" aria-label="사과 게임판. 드래그해서 합계 10을 만드세요."></canvas>
     <div id="glow" aria-hidden="true"></div>
     <div id="alarm" aria-hidden="true"></div>
@@ -270,9 +285,13 @@
                 <div id="my-rank" class="my-rank" hidden></div>
                 <div id="rank-list" aria-live="polite"></div>
             </div>
-            <p class="best"><span>내 최고 기록</span><strong id="best-value">아직 없어요</strong></p>
-            <p id="gold-line" class="best" hidden><span>모은 황금 사과</span><strong id="gold-value">0개</strong></p>
-            <div id="mode-picker" class="mode-picker" role="group" aria-label="게임 시간">
+            <p class="best"><span id="best-label">내 최고 기록</span><strong id="best-value">아직 없어요</strong></p>
+            <div class="orchard">
+                <p aria-live="polite"><strong id="variety-name">부사</strong><span id="variety-note"></span></p>
+                <div id="varieties" role="group" aria-label="사과 품종"></div>
+            </div>
+            <div id="mode-picker" class="mode-picker" role="group" aria-label="게임 모드">
+                <button type="button" id="mode-daily" class="mode-btn" aria-pressed="false" onclick="Game.setMode('daily')">오늘의 상자</button>
                 <button type="button" id="mode-rush" class="mode-btn" aria-pressed="true" onclick="Game.setMode('rush')">60초</button>
                 <button type="button" id="mode-classic" class="mode-btn" aria-pressed="false" onclick="Game.setMode('classic')">120초</button>
             </div>
@@ -284,7 +303,7 @@
         <div class="hud-time">
             <div>
                 <div class="figure"><span id="v-time">60</span><small>초</small></div>
-                <div class="hud-note">남은 시간</div>
+                <div id="hud-left" class="hud-note">남은 사과 170</div>
             </div>
         </div>
         <div id="combo" role="status" aria-live="polite">
@@ -335,6 +354,7 @@
             <div><dt>한 번에 최대</dt><dd id="res-biggest-pop">0개</dd></div>
             <div id="res-gold-row" hidden><dt>황금 사과</dt><dd id="res-gold">0개</dd></div>
         </dl>
+        <p id="res-unlock" hidden><canvas aria-hidden="true"></canvas><span></span></p>
         <p id="save-state" class="sr-only" role="status" aria-live="polite"></p>
         <div id="pile-slot" class="pile-slot" aria-hidden="true"></div>
         <div class="result-actions">
@@ -352,16 +372,53 @@
 <script>
 const $ = (id) => document.getElementById(id);
 const FONT = '"Orchard Sans", "Noto Sans KR", "Apple SD Gothic Neo", sans-serif';
+const SFX_GAIN = 14, MUSIC_GAIN = 9;
 const LABEL_FONT = `900 $px ${FONT}`;
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const easeOut = (t) => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
 
+/* 황금 사과를 모으면 열리는 품종. 껍질, 숫자, 난좌, 과즙 색이 함께 바뀐다. 색은 렌더러가 쓰는 선형 값이다. */
+const VARIETIES = [
+    { id: 'fuji', name: '부사', tray: [0.36, 0.47, 0.30], flat: ['#ff9a80', '#e23a28', '#8d1510'], juice: [['#ff8a6e', '#d3230f', '#7d0b06'], ['#ffd9a8', '#ec6a3c', '#9c2411']] },
+    {
+        id: 'aori', name: '아오리', tray: [0.36, 0.32, 0.43], ink: [0.005, 0.016, 0.004], flat: ['#d9f29a', '#7fb52c', '#3c6a10'], juice: [['#dcf59c', '#86bb2e', '#3f6d10'], ['#f2fbc8', '#b5d65a', '#5f8a1e']],
+        colors: { ground: [0.56, 0.62, 0.16], crown: [0.60, 0.60, 0.20], skin: [0.34, 0.54, 0.050], deep: [0.15, 0.34, 0.020], bleed: [0.22, 0.40, 0.03] },
+    },
+    {
+        id: 'pink', name: '핑크 레이디', tray: [0.27, 0.41, 0.41], ink: [0.030, 0.002, 0.007], flat: ['#ffc9d2', '#e8697f', '#a22a45'], juice: [['#ffc4cf', '#e4607a', '#96233f'], ['#ffe3c2', '#f0918c', '#b2404c']],
+        colors: { ground: [0.74, 0.62, 0.22], crown: [0.62, 0.62, 0.20], skin: [0.92, 0.205, 0.265], deep: [0.74, 0.090, 0.150], bleed: [0.72, 0.16, 0.14] },
+    },
+    {
+        id: 'black', name: '블랙 다이아', tray: [0.62, 0.52, 0.36], flat: ['#9a4460', '#551429', '#1d060e'], juice: [['#b45672', '#6a1734', '#260810'], ['#e2a0a4', '#94304a', '#4a0f22']],
+        colors: { ground: [0.20, 0.045, 0.035], crown: [0.24, 0.10, 0.04], skin: [0.105, 0.007, 0.026], deep: [0.018, 0.002, 0.008], bleed: [0.22, 0.01, 0.05] },
+    },
+];
+
 /* 사과 그림. WebGL로 한 번 구워 두고 게임 중에는 옮겨 찍기만 한다. */
 const Art = {
     gl: null, tried: false,
     VARIANTS: 5, BLEED: 1.36,
-    size: 0, atlas: null, shadow: null, rolls: null, rollSize: 0, drops: null,
+    size: 0, atlas: null, shadow: null, rolls: null, rollSize: 0, drops: null, variety: VARIETIES[0],
+
+    // 품종을 바꾸면 구워 둔 그림을 버리고 다음에 쓸 때 다시 굽는다.
+    use(variety) {
+        if(this.variety === variety) return;
+        this.variety = variety;
+        this.atlas = this.rolls = this.drops = null;
+    },
+    paint(gold = 0, variety = this.variety) {
+        return { gold, ink: gold ? [0.030, 0.007, 0.002] : variety.ink, colors: variety.colors };
+    },
+    // 고르기 버튼에 들어가는 작은 사과. 잠겨 있으면 모양만 남긴다.
+    thumb(el, variety, locked) {
+        const size = Math.round((Number.parseFloat(getComputedStyle(el).width) || 44) * Math.min(3, window.devicePixelRatio || 1)), gl = this.renderer(), x = (el.width = el.height = size, el.getContext('2d'));
+        if(gl) x.drawImage(gl.drawApple({ width: size * 2, height: size * 2, scale: 0.74, y: -0.07, pitch: 0.31, seed: 1, ...this.paint(0, variety) }), 0, 0, size, size);
+        else this.flatApple(x, size / 2, size * 0.53, size, '', 0, 0, variety);
+        if(!locked) return;
+        x.globalCompositeOperation = 'source-in';
+        x.fillStyle = 'rgba(22, 48, 31, 0.24)'; x.fillRect(0, 0, size, size);
+    },
 
     renderer() {
         if(this.gl && !this.gl.lost()) return this.gl;
@@ -405,7 +462,7 @@ const Art = {
         for(let v = 0; v <= this.VARIANTS; v++) {
             this.row(this.atlas, v * size, size, 10, (i) => ({
                 scale: 0.665, y: -0.055, pitch: 0.34, yaw: (v % this.VARIANTS - 2) * 0.16, roll: [0.05, -0.06, 0.0, 0.08, -0.03, 0.04][v], seed: v * 1.7,
-                gold: v === this.VARIANTS ? 1 : 0, ink: v === this.VARIANTS ? [0.030, 0.007, 0.002] : undefined,
+                ...this.paint(v === this.VARIANTS ? 1 : 0),
                 text: i ? String(i) : '', decal: 1.70, decalY: -0.09, detail: 0.6,
             }));
         }
@@ -419,13 +476,13 @@ const Art = {
     bakeTray(el, { cols, rows, pad, cell, dpr }) {
         const w = Math.round((cols * cell + pad * 2) * dpr), h = Math.round((rows * cell + pad * 2) * dpr);
         const round = cell * 0.42;
-        if(el.width === w && el.height === h && el.dataset.baked) return;
-        el.width = w; el.height = h; el.dataset.baked = '1';
+        if(el.width === w && el.height === h && el.dataset.baked === this.variety.id) return;
+        el.width = w; el.height = h; el.dataset.baked = this.variety.id;
         const x = el.getContext('2d');
         const gl = this.renderer();
         if(gl) {
             const k = Math.min(1, gl.maxSize / Math.max(w, h));
-            x.drawImage(gl.drawTray({ width: Math.round(w * k), height: Math.round(h * k), cols, rows, pad: pad * dpr * k, cell: cell * dpr * k, round: round * dpr * k }), 0, 0, w, h);
+            x.drawImage(gl.drawTray({ width: Math.round(w * k), height: Math.round(h * k), cols, rows, pad: pad * dpr * k, cell: cell * dpr * k, round: round * dpr * k, tint: this.variety.tray }), 0, 0, w, h);
             return;
         }
         x.fillStyle = '#a5bf97'; x.fillRect(0, 0, w, h);
@@ -438,7 +495,7 @@ const Art = {
     },
 
     dropSprites() {
-        return this.drops ??= [['#ff8a6e', '#d3230f', '#7d0b06'], ['#fffdf2', '#f6e2ae', '#c79d56'], ['#ffd9a8', '#ec6a3c', '#9c2411'], ['#fff8d2', '#ffc21f', '#a86a04']].map(([light, mid, dark]) => {
+        return this.drops ??= [this.variety.juice[0], ['#fffdf2', '#f6e2ae', '#c79d56'], this.variety.juice[1], ['#fff8d2', '#ffc21f', '#a86a04']].map(([light, mid, dark]) => {
             const c = this.canvas(64, 64), x = c.getContext('2d');
             const g = x.createRadialGradient(24, 20, 2, 32, 32, 31);
             g.addColorStop(0, light); g.addColorStop(0.42, mid); g.addColorStop(0.9, dark); g.addColorStop(1, mid);
@@ -458,24 +515,24 @@ const Art = {
         this.rolls = this.canvas(size * this.ROLLS, size * 3);
         for(let k = 0; k < 3; k++) {
             this.row(this.rolls, k * size, size, this.ROLLS, (i) => ({
-                scale: 0.68, pitch: k === 1 ? 0.62 : 0.24, gold: k === 2 ? 1 : 0, yaw: i * 1.3, roll: -i * Math.PI * 2 / this.ROLLS, seed: i * 0.9 + k * 4, detail: 0.8, leaf: (i + k) % 3 === 0,
+                scale: 0.68, pitch: k === 1 ? 0.62 : 0.24, ...this.paint(k === 2 ? 1 : 0), yaw: i * 1.3, roll: -i * Math.PI * 2 / this.ROLLS, seed: i * 0.9 + k * 4, detail: 0.8, leaf: (i + k) % 3 === 0,
             }));
         }
     },
 
     // WebGL이 없는 기기에서 쓰는 2D 사과
-    flatApple(x, cx, cy, size, text, roll, gold = 0) {
+    flatApple(x, cx, cy, size, text, roll, gold = 0, variety = this.variety) {
         const r = size / 2 * 0.655;
         x.save(); x.translate(cx, cy); x.rotate(-roll); x.scale(r, r);
         x.fillStyle = '#5a3a1c'; x.fillRect(-0.05, -1.12, 0.1, 0.4);
         x.fillStyle = '#3f8f35'; x.beginPath(); x.ellipse(0.32, -1.0, 0.32, 0.15, -0.4, 0, Math.PI * 2); x.fill();
         const g = x.createRadialGradient(-0.38, -0.45, 0.05, 0.1, 0.1, 1.15);
-        (gold ? ['#fff0b0', '#f5b82a', '#a86a04'] : ['#ff9a80', '#e23a28', '#8d1510']).forEach((color, i) => g.addColorStop([0, 0.3, 1][i], color));
+        (gold ? ['#fff0b0', '#f5b82a', '#a86a04'] : variety.flat).forEach((color, i) => g.addColorStop([0, 0.3, 1][i], color));
         x.fillStyle = g; x.beginPath(); x.moveTo(0, -0.72);
         x.bezierCurveTo(0.5, -1.02, 1.05, -0.62, 0.98, 0.05); x.bezierCurveTo(0.92, 0.62, 0.5, 1.02, 0, 0.88);
         x.bezierCurveTo(-0.5, 1.02, -0.92, 0.62, -0.98, 0.05); x.bezierCurveTo(-1.05, -0.62, -0.5, -1.02, 0, -0.72); x.fill();
         if(text) {
-            x.fillStyle = gold ? '#4a2a08' : '#fbf6e8'; x.textAlign = 'center'; x.textBaseline = 'middle';
+            x.fillStyle = gold ? '#4a2a08' : variety.ink ? '#1b2410' : '#fbf6e8'; x.textAlign = 'center'; x.textBaseline = 'middle';
             x.font = `900 ${text.length > 1 ? 0.95 : 1.15}px ${FONT}`; x.fillText(text, 0, 0.1);
         }
         x.restore();
@@ -828,11 +885,11 @@ const DEFAULT_NICK = "플레이어";
 const {
     SCORE_VERSION, COMBO_WINDOW_MS, MOBILE_BOARD,
     BOX_SIZE, scoreForApples, nextCombo, isBigPop, dragCell, selectRange, findTen, nearestTen, createBox, transpose, shakeBox,
-    paceOf, packPace, unpackPace, goalText, resultMessage, isFever, FEVER_COMBO, boardForLayout,
+    paceOf, packPace, unpackPace, goalText, openVarieties, VARIETY_NEEDS, dayKey, dailySeed, nextStreak, resultMessage, isFever, FEVER_COMBO, boardForLayout,
 } = window.AppleBurstRules;
 let ROWS = MOBILE_BOARD.rows, COLS = MOBILE_BOARD.cols;
 const MAX_RANK_SCORE = BOX_SIZE, SAVE_COOLDOWN_MS = 8000;
-const GOLD_KEY = 'apple_gold_total';
+const GOLD_KEY = 'apple_gold_total', VARIETY_KEY = 'apple_variety', STREAK_KEY = 'apple_daily_streak';
 const TUTORIAL_KEY = `apple_tutorial_seen_v${SCORE_VERSION}`;
 
 const Game = {
@@ -841,7 +898,7 @@ const Game = {
     dpr: 1, vw: 0, vh: 0, board: { x: 0, y: 0, w: 0, h: 0, cell: 0, pad: 0 },
     score: 0, time: DEFAULT_TIME, mode: "classic", modeTime: DEFAULT_TIME,
     cleared: 0, gold: 0, shakes: 0, combo: 0, maxCombo: 0, lastHitAt: 0, bigPops: 0, biggestPop: 0,
-    playStartedAt: 0, introEndsAt: 0, roundEndsAt: 0, pausedAt: 0, timer: null, scoreSaved: false, startingBest: 0, startingClear: 0, startingPace: null, hits: [], seed: 0, clearTime: 0, lastActAt: 0, missed: null, challenge: null,
+    playStartedAt: 0, introEndsAt: 0, roundEndsAt: 0, pausedAt: 0, timer: null, scoreSaved: false, startingBest: 0, startingClear: 0, startingPace: null, hits: [], seed: 0, clearTime: 0, lastActAt: 0, day: '', opened: null, varietyTimer: null, restAt: 0, restStale: true, freeze: null, missed: null, challenge: null,
     grid: [], waves: [], hover: null, recordShown: false, drag: null, ring: null, ringOut: null, tutorial: null,
     hero: { yaw: 0, pitch: 0, vyaw: 0, vpitch: 0, tyaw: 0, tpitch: 0, squash: 0, vsquash: 0, turn: 0, shown: false, drag: null, quality: 1 },
     pointerId: null, frameId: 0, lastFrame: 0, fontsReady: null,
@@ -854,6 +911,9 @@ const Game = {
         this.musicOn = localStorage.getItem('apple_music') !== "off";
         this.playerKey = this.getPlayerKey(this.nick);
         this.hero.quality = this.isTouchDevice() ? 0.7 : 1;
+        this.day = dayKey();
+        this.dropOldDays();
+        this.applyVariety();
         this.configureBoardShape();
         this.layout();
         this.setMode(localStorage.getItem('apple_mode') || "classic");
@@ -865,6 +925,7 @@ const Game = {
         this.fontsReady = Promise.race([fonts, new Promise((resolve) => setTimeout(resolve, 1500))]).catch(() => {});
         this.fontsReady.then(() => {
             this.hero.shown = true;
+            this.drawVarieties();
             this.hero.squash = -0.05; this.hero.vsquash = reducedMotion.matches ? 0 : 0.9;
             if(reducedMotion.matches) this.hero.squash = 0;
             this.wake();
@@ -1069,7 +1130,7 @@ const Game = {
             this.cancelDrag();
             this.configureBoardShape();
             // 하던 판을 그대로 눕히거나 세운다.
-            if(this.grid.length) this.grid = transpose(this.grid);
+            if(this.grid.length) { this.grid = transpose(this.grid); this.restStale = true; }
             if(this.tutorial) this.tutorial.sel = nearestTen(this.grid);
             this.updateBest();
         }
@@ -1103,7 +1164,15 @@ const Game = {
         const bw = cell * COLS + pad * 2, bh = cell * ROWS + pad * 2;
         const free = this.vh - top - bottom - hudH - gap - bh;
         this.board = { cell, pad, w: bw, h: bh, x: snap((this.vw - bw) / 2), y: snap(top + hudH + gap + free / 2) };
-        const b = this.board;
+        const b = this.board, rest = $('rest');
+        // 판이 움직이면 마우스 아래 있던 사과도 달라진다.
+        this.hover = null;
+        // 꼭지와 그림자가 판 밖으로 조금 나가서 여백을 둔다.
+        b.margin = snap(cell * 0.6);
+        const size = [b.w, b.h].map((v) => Math.round((v + b.margin * 2) * this.dpr));
+        if(rest.width !== size[0] || rest.height !== size[1]) [rest.width, rest.height] = size;
+        Object.assign(rest.style, { left: `${b.x - b.margin}px`, top: `${b.y - b.margin}px`, width: `${size[0] / this.dpr}px`, height: `${size[1] / this.dpr}px` });
+        this.restStale = true;
         document.documentElement.style.setProperty('--edge', this.desktopLayout ? `${b.x}px` : '16px');
         Object.assign($('tray').style, { left: `${b.x}px`, top: `${b.y}px`, width: `${b.w}px`, height: `${b.h}px`, borderRadius: `${cell * 0.42}px` });
         for(const id of ['alarm', 'glow']) Object.assign($(id).style, { left: `${b.x}px`, top: `${b.y}px`, width: `${b.w}px`, height: `${b.h}px`, borderRadius: `${cell * 0.42}px` });
@@ -1122,6 +1191,8 @@ const Game = {
         $('screen-pause').hidden = name !== "pause";
         $('screen-result').hidden = name !== "result";
         $('hud').classList.toggle('off', name === "start" || name === "result");
+        // 멈춤 창이 떠 있는 동안 뒤쪽 버튼으로 초점이 넘어가지 않게 한다.
+        $('hud').inert = name !== "game";
     },
 
     lockPortrait() {
@@ -1152,12 +1223,11 @@ const Game = {
     /* ---------- 한 판 ---------- */
 
     setMode(mode) {
-        this.mode = mode === "rush" ? "rush" : "classic";
+        this.mode = ["daily", "rush"].includes(mode) ? mode : "classic";
         this.modeTime = this.mode === "rush" ? 60 : 120;
         if(!this.active) this.time = this.modeTime;
         localStorage.setItem('apple_mode', this.mode);
-        $('mode-rush').setAttribute('aria-pressed', String(this.mode === "rush"));
-        $('mode-classic').setAttribute('aria-pressed', String(this.mode === "classic"));
+        for(const name of ["daily", "rush", "classic"]) $(`mode-${name}`).setAttribute('aria-pressed', String(this.mode === name));
         $('mode-picker').dataset.mode = this.mode;
         this.updateBest();
         this.updateHud();
@@ -1167,10 +1237,87 @@ const Game = {
         const best = this.getLocalBest();
         const clear = this.getLocalClear();
         $('best-value').textContent = clear ? `모두 따기 ${clear.toFixed(1)}초` : best ? `${BOX_SIZE}개 중 ${best}개` : "아직 없어요";
-        const gold = Number(localStorage.getItem(GOLD_KEY)) || 0;
-        $('gold-line').hidden = !gold;
-        $('gold-value').textContent = `${gold.toLocaleString()}개`;
+        const streak = this.mode === "daily" ? this.getStreak() : 0;
+        $('best-label').textContent = this.mode !== "daily" ? "내 최고 기록" : streak > 1 ? `오늘 기록 · ${streak}일째` : "오늘 기록";
+        this.updateVarieties();
         if(ONLINE_RANKING_ENABLED) this.renderRanks(this.latestRanks);
+    },
+
+    // 오늘까지 이어진 연속 도전. 어제도 오늘도 안 했으면 0.
+    getStreak() {
+        let record = null;
+        try { record = JSON.parse(localStorage.getItem(STREAK_KEY)); } catch(error) { record = null; }
+        if(!record?.day) return 0;
+        return record.day === this.day ? record.streak : nextStreak(record, this.day).streak - 1;
+    },
+    keepStreak() {
+        let record = null;
+        try { record = JSON.parse(localStorage.getItem(STREAK_KEY)); } catch(error) { record = null; }
+        localStorage.setItem(STREAK_KEY, JSON.stringify(nextStreak(record, this.day)));
+    },
+    // 지난 날의 '오늘의 상자' 기록은 다시 볼 일이 없어 지운다.
+    dropOldDays() {
+        for(const key of Object.keys(localStorage)) if(/^apple_.+_daily-/.test(key) && !key.endsWith(this.day)) localStorage.removeItem(key);
+    },
+
+    /* ---------- 품종 ---------- */
+
+    getGold() { return Number(localStorage.getItem(GOLD_KEY)) || 0; },
+
+    applyVariety() {
+        const at = VARIETIES.findIndex(({ id }) => id === localStorage.getItem(VARIETY_KEY));
+        Art.use(VARIETIES[at > 0 && at < openVarieties(this.getGold()) ? at : 0]);
+    },
+
+    drawVarieties() {
+        const box = $('varieties'), open = openVarieties(this.getGold());
+        if(!box.children.length) VARIETIES.forEach((variety, i) => {
+            const button = document.createElement('button');
+            button.type = 'button'; button.className = 'variety';
+            button.append(document.createElement('canvas'));
+            button.addEventListener('click', () => this.pickVariety(i));
+            box.append(button);
+        });
+        // 열린 개수가 그대로면 다시 그리지 않는다.
+        if(box.dataset.open !== String(open)) VARIETIES.forEach((variety, i) => Art.thumb(box.children[i].firstChild, variety, i >= open));
+        box.dataset.open = open;
+        this.updateVarieties();
+    },
+
+    updateVarieties() {
+        clearTimeout(this.varietyTimer);
+        const gold = this.getGold(), open = openVarieties(gold);
+        $('variety-name').textContent = Art.variety.name;
+        $('variety-note').textContent = open < VARIETIES.length ? `황금 사과 ${gold}/${VARIETY_NEEDS[open]}` : `황금 사과 ${gold}개`;
+        [...$('varieties').children].forEach((button, i) => {
+            button.setAttribute('aria-pressed', String(VARIETIES[i] === Art.variety));
+            button.setAttribute('aria-label', i < open ? VARIETIES[i].name : `잠긴 품종, 황금 사과 ${VARIETY_NEEDS[i]}개`);
+        });
+    },
+
+    pickVariety(i) {
+        const need = VARIETY_NEEDS[i] - this.getGold(), h = this.hero;
+        if(need > 0) {
+            // 잠긴 품종을 누르면 그 자리에서 이름과 필요한 개수를 잠깐 보여 준다.
+            $('variety-name').textContent = VARIETIES[i].name;
+            $('variety-note').textContent = `황금 사과 ${VARIETY_NEEDS[i]}개에 열려요`;
+            clearTimeout(this.varietyTimer);
+            this.varietyTimer = setTimeout(() => this.updateVarieties(), 2200);
+            if(!reducedMotion.matches) $('varieties').children[i].firstChild.animate([{ rotate: '0deg' }, { rotate: '-9deg' }, { rotate: '7deg' }, { rotate: '0deg' }], { duration: 260, easing: 'ease-out' });
+            this.playSound("miss");
+            return;
+        }
+        if(VARIETIES[i] === Art.variety) return;
+        Art.use(VARIETIES[i]);
+        localStorage.setItem(VARIETY_KEY, VARIETIES[i].id);
+        this.updateVarieties();
+        this.playSound("ready");
+        this.haptic("ready");
+        // 고른 사과가 한 바퀴 돌며 나타난다.
+        if(!reducedMotion.matches) { h.tyaw += Math.PI * 2; h.turn += Math.PI * 2; h.vsquash += 1.2; }
+        this.wake();
+        const later = window.requestIdleCallback || ((fn) => setTimeout(fn, 200));
+        later(() => { if(this.phase === "start") this.bake(); }, { timeout: 1500 });
     },
 
     async start() {
@@ -1186,6 +1333,9 @@ const Game = {
         this.combo = 0; this.maxCombo = 0; this.lastHitAt = 0; this.bigPops = 0; this.biggestPop = 0;
         this.scoreSaved = false; this.startingBest = this.getLocalBest(); this.startingClear = this.getLocalClear(); this.startingPace = this.getLocalPace();
         this.drag = this.ring = this.ringOut = null; this.grid = [];
+        this.day = dayKey(); this.opened = null; this.freeze = null;
+        this.applyVariety();
+        this.wipeRest();
         this.hideCombo();
         this.showScreen("game");
         this.updateHud();
@@ -1196,7 +1346,7 @@ const Game = {
         this.layout();
         this.bake();
         const rival = this.challenge?.mode === this.mode ? this.challenge : null;
-        this.buildBoard(rival?.seed ?? Math.floor(Math.random() * 0x100000000));
+        this.buildBoard(rival?.seed ?? (this.mode === "daily" ? dailySeed(this.day) : Math.floor(Math.random() * 0x100000000)));
         const now = performance.now();
         const intro = reducedMotion.matches ? 0 : INTRO_MS;
         this.dropIn(now + (fromStart && intro ? 60 : 0));
@@ -1286,6 +1436,10 @@ const Game = {
         clearTimeout(this.timer);
         this.hideCombo();
         this.drag = this.ring = this.ringOut = this.tutorial = null; this.grid = [];
+        this.day = dayKey();
+        this.applyVariety();
+        this.wipeRest();
+        this.drawVarieties();
         Pile.clear(); Fx.clear();
         this.time = this.modeTime;
         Object.assign(this.hero, { shown: true, turn: 0, yaw: 0, pitch: 0, vyaw: 0, vpitch: 0, tyaw: 0, tpitch: 0, squash: 0, vsquash: reducedMotion.matches ? 0 : 0.9 });
@@ -1294,7 +1448,7 @@ const Game = {
         this.updateHud();
         this.updateBest();
         this.wake();
-        requestAnimationFrame(() => $(this.mode === "rush" ? "mode-rush" : "mode-classic").focus({ preventScroll: true }));
+        requestAnimationFrame(() => $(`mode-${this.mode}`).focus({ preventScroll: true }));
     },
 
     // reason: time(시간 끝), clear(상자를 비움), stuck(남은 숫자로는 10이 안 됨)
@@ -1313,7 +1467,15 @@ const Game = {
         this.hideCombo();
         this.updateHud();
         Music.stop();
-        if(this.gold) localStorage.setItem(GOLD_KEY, (Number(localStorage.getItem(GOLD_KEY)) || 0) + this.gold);
+        const before = openVarieties(this.getGold());
+        if(this.gold) localStorage.setItem(GOLD_KEY, this.getGold() + this.gold);
+        const open = openVarieties(this.getGold());
+        if(open > before) {
+            // 새로 열린 품종은 다음 판에 바로 나온다.
+            this.opened = VARIETIES[open - 1];
+            localStorage.setItem(VARIETY_KEY, this.opened.id);
+        }
+        if(this.mode === "daily") this.keepStreak();
         const now = performance.now(), cell = this.board.cell;
         this.hover = null;
         // 난좌를 뒤집은 것처럼 남은 사과가 쏟아진다. 바로 옆에 있던 10 하나만 잠깐 남겨 보여 준다.
@@ -1353,12 +1515,14 @@ const Game = {
         this.grid = []; this.missed = null; Fx.clear();
         $('time-up').hidden = true;
         const challenge = this.challenge?.mode === this.mode ? this.challenge : null;
-        document.getElementById('res-title').innerText = this.time > 0 ? "딴 사과" : `${this.modeTime}초 동안 딴 사과`;
+        document.getElementById('res-title').innerText = this.mode === "daily" ? (this.getStreak() > 1 ? `오늘의 상자 ${this.getStreak()}일째` : "오늘의 상자에서 딴 사과") : this.time > 0 ? "딴 사과" : `${this.modeTime}초 동안 딴 사과`;
         document.getElementById('res-combo').innerText = `${this.maxCombo.toLocaleString()}번`;
         document.getElementById('res-biggest-pop').innerText = `${this.biggestPop.toLocaleString()}개`;
         $('res-gold-row').hidden = !this.gold;
         $('res-gold').textContent = `${this.gold}개`;
         document.getElementById('retry-button').innerText = `${this.modeTime}초 다시 하기`;
+        $('res-unlock').hidden = !this.opened;
+        if(this.opened) $('res-unlock').lastElementChild.textContent = `새 품종 ${this.opened.name}가 열렸어요`;
         const message = $('res-message'), screen = $('screen-result');
         message.textContent = resultMessage({ score: this.score, best: previousBest, challenge, clearTime: this.clearTime, bestClear: this.startingClear });
         message.classList.remove('rise');
@@ -1367,6 +1531,7 @@ const Game = {
         screen.classList.add('locked');
         this.saveScore();
         this.showScreen("result");
+        if(this.opened) Art.thumb($('res-unlock').firstElementChild, this.opened, false);
         this.pileDone = () => {
             this.pileDone = null;
             message.style.visibility = '';
@@ -1413,7 +1578,7 @@ const Game = {
     makeApple({ val, gold = false }) {
         return {
             val, removed: false, v: gold ? Art.VARIANTS : Math.floor(Math.random() * Art.VARIANTS),
-            gold, bornAt: 0, popAt: 0, gone: false, fall: null, z: 0, vz: 0, picked: false, hide: false, slide: null, lift: 0, x: 0, y: 0, vx: 0, vy: 0, rot: 0, vr: 0,
+            gold, bornAt: 0, popAt: 0, gone: false, fall: null, z: 0, vz: 0, picked: false, hide: false, slide: null, rest: 0, lift: 0, x: 0, y: 0, vx: 0, vy: 0, rot: 0, vr: 0,
         };
     },
     // 같은 번호면 PC와 휴대폰에서 같은 판이 나온다.
@@ -1421,6 +1586,7 @@ const Game = {
         this.seed = seed >>> 0;
         const { cells } = createBox(this.seed);
         this.grid = (this.desktopLayout ? cells : transpose(cells)).map((row) => row.map((cell) => this.makeApple(cell)));
+        this.restStale = true;
     },
     activeCount() { return this.grid.flat().filter((apple) => !apple.removed).length; },
     findTenSelection() { return this.grid.length ? nearestTen(this.grid) : null; },
@@ -1453,10 +1619,11 @@ const Game = {
             apple.vz = 8;
         });
         this.grid = next;
+        this.restStale = true;
         // 이어 가던 연속 기록이 흔드는 동안 끊기지 않게 시간을 돌려준다.
         if(this.combo) { this.lastHitAt = performance.now(); this.showCombo(); }
         Fx.text("흔들기!", b.x + b.w / 2, b.y + b.h / 2, Math.min(b.cell * 1.1, 64), '#fffbe9');
-        if(!reducedMotion.matches) for(const el of [$('tray'), this.canvas]) {
+        if(!reducedMotion.matches) for(const el of [$('tray'), $('rest'), this.canvas]) {
             el.animate([0, -9, 8, -6, 4, -2, 0].map((x) => ({ transform: `translateX(${x}px)` })), { duration: 380, easing: 'ease-out' });
         }
         this.haptic("big");
@@ -1472,9 +1639,11 @@ const Game = {
     },
 
     // 한 점에서 퍼져 나가며 지나가는 사과를 튀어 오르게 하는 물결
-    addWave(x, y, power) {
+    // reach(칸)를 주면 그 둘레만 흔들린다. 작은 정답은 작게, 큰 순간만 판 전체가 출렁인다.
+    addWave(x, y, power, reach = 0) {
         if(reducedMotion.matches || this.paused) return;
-        this.waves.push({ x, y, power, front: 0 });
+        const whole = Math.hypot(this.board.w, this.board.h);
+        this.waves.push({ x, y, power, front: 0, max: reach ? Math.min(whole, reach * this.board.cell) : whole, floor: reach ? 0 : 0.3 });
         this.wake();
     },
 
@@ -1513,7 +1682,9 @@ const Game = {
             const size = this.board.cell * (bigPop ? 0.92 : 0.7);
             Fx.text(`+${points}`, rect.x + rect.w / 2, rect.y + rect.h / 2, size, bigPop ? '#ffd24a' : '#fffbe9');
             this.ringOut = { rect, tone: 'exact', age: 0 };
-            this.addWave(rect.x + rect.w / 2, rect.y + rect.h / 2, 0.25 + points * 0.11 + (fever ? 0.4 : 0));
+            this.addWave(rect.x + rect.w / 2, rect.y + rect.h / 2, 0.42 + points * 0.12 + (fever ? 0.3 : 0), points >= 4 ? 0 : points * 1.6 + (fever ? 2.5 : 0));
+            // 네 개 이상은 터지는 순간 그림만 잠깐 멈춰 무게를 준다. 입력은 멈추지 않는다.
+            if(points >= 4 && !reducedMotion.matches) this.freeze = { from: now + 60, to: now + 60 + Math.min(110, points * 18) };
             if(!this.recordShown && this.startingBest > 0 && this.score > this.startingBest) {
                 this.recordShown = true;
                 this.addWave(this.board.x + this.board.w, this.board.y, 1.1);
@@ -1590,6 +1761,7 @@ const Game = {
     updateHud() {
         $('v-time').textContent = this.time;
         $('v-score').textContent = this.score.toLocaleString();
+        $('hud-left').textContent = `남은 사과 ${BOX_SIZE - this.cleared}`;
         $('time-bar').style.transform = `scaleX(${this.modeTime ? clamp(this.time / this.modeTime, 0, 1) : 0})`;
         $('hud').classList.toggle('urgent', this.active && this.time <= 10);
         const challenge = this.challenge?.mode === this.mode ? this.challenge : null;
@@ -1639,7 +1811,7 @@ const Game = {
 
     frame(t) {
         const now = performance.now();
-        const raw = (t - this.lastFrame) / 1000, dt = clamp(raw, 0.001, 0.034);
+        const raw = (t - this.lastFrame) / 1000, frozen = this.freeze && now >= this.freeze.from && now < this.freeze.to, dt = frozen ? 0.0004 : clamp(raw, 0.001, 0.034);
         this.lastFrame = t;
         const x = this.ctx;
         x.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -1694,7 +1866,7 @@ const Game = {
         const res = Math.round(Math.min(gl.maxSize, box.size * this.dpr) * (moving ? h.quality : 1));
         const image = gl.drawApple({
             width: res, height: res, scale: 0.80, y: -0.06, pitch: 0.31 + h.pitch, yaw: h.yaw, face: [0.31, 0, 0], squash: [1 + h.squash, 1 - h.squash],
-            text: '10', font: LABEL_FONT, decal: 1.4, decalY: -0.10, dew: 1, seed: 0,
+            text: '10', font: LABEL_FONT, decal: 1.4, decalY: -0.10, dew: 1, seed: 0, ...Art.paint(),
         });
         x.imageSmoothingQuality = 'high';
         const s = box.size, px = (v) => Math.round(v * this.dpr) / this.dpr;
@@ -1708,7 +1880,7 @@ const Game = {
         if(reducedMotion.matches || !gl) return;
         const box = this.heroBox(), res = 640;
         const copy = Art.canvas(res, res);
-        copy.getContext('2d').drawImage(gl.drawApple({ width: res, height: res, scale: 0.80, y: -0.06, pitch: 0.31, dew: 1 }), 0, 0);
+        copy.getContext('2d').drawImage(gl.drawApple({ width: res, height: res, scale: 0.80, y: -0.06, pitch: 0.31, dew: 1, ...Art.paint() }), 0, 0);
         const unit = box.size * 0.42;
         Fx.chunks(copy, 0, 0, res, box.x, box.y, box.size, 0.8);
         Fx.juice(box.x, box.y, unit, 90, 0.9, 0.42);
@@ -1718,31 +1890,31 @@ const Game = {
         const cell = this.board.cell;
         let busy = false;
         const exact = this.drag?.sel.sum === 10, over = this.drag?.sel.sum > 10;
-        const queue = [];
+        const queue = [], movers = [], settled = [];
         const beats = this.waves.map((w) => { const from = w.front; w.front += dt * cell * 26; return { ...w, from, to: w.front }; });
-        const reach = Math.hypot(this.board.w, this.board.h);
-        this.waves = this.waves.filter((w) => w.front < reach);
+        this.waves = this.waves.filter((w) => w.front < w.max);
         if(this.waves.length) busy = true;
-        const shade = Art.shadow, shadeW = shade.width / this.dpr;
+        // 이번 프레임에 쉬는 층을 다시 그려야 하는가
+        let dirty = this.restStale;
         for(let r = 0; r < ROWS; r++) {
             for(let c = 0; c < COLS; c++) {
                 const a = this.grid[r][c];
-                if(a.gone) continue;
-                let scale = 1, alpha = 1;
+                if(a.gone) { if(a.rest) { a.rest = 0; dirty = true; } continue; }
+                let scale = 1, alpha = 1, still = true;
                 const p = this.cellCenter(r, c);
                 let turn = 0;
                 if(a.slide) {
                     const left = 1 - clamp((now - a.slide.at) / 460, 0, 1), rest = left * left * left;
                     p.x += a.slide.x * rest; p.y += a.slide.y * rest; turn = a.slide.turn * rest;
                     if(!left) a.slide = null;
-                    busy = true;
+                    still = false; busy = true;
                 }
                 if(a.removed) {
-                    busy = true;
-                    if(now >= a.popAt) { this.burst(a, r, c); continue; }
+                    still = false; busy = true;
+                    if(now >= a.popAt) { this.burst(a, r, c); if(a.rest) { a.rest = 0; dirty = true; } continue; }
                     scale = 1.1 + 0.16 * clamp(1 - (a.popAt - now) / 90, 0, 1);
                 } else if(now < a.bornAt + 300) {
-                    busy = true;
+                    still = false; busy = true;
                     const t = (now - a.bornAt) / 300;
                     if(t <= 0) continue;
                     // 위에서 떨어져 칸에 눌렸다가 자리 잡는다.
@@ -1751,7 +1923,8 @@ const Game = {
                 }
                 if(a.fall) {
                     const t = (now - a.fall.at) / 1000;
-                    busy = true;
+                    still = false; busy = true;
+                    if(a.rest) { a.rest = 0; dirty = true; }
                     if(t > 0) {
                         const y = p.y - cell * 5 * t + cell * 36 * t * t;
                         if(y < this.vh + cell) queue.push([a, p.x + a.fall.vx * t, y, 1.06, a.fall.vr * t, 1]);
@@ -1760,8 +1933,10 @@ const Game = {
                 }
                 for(const w of beats) {
                     const d = Math.hypot(p.x - w.x, p.y - w.y);
-                    if(d < w.from || d >= w.to) continue;
-                    const push = w.power * Math.max(0.3, 1 - d / reach);
+                    // 물결이 지나갈 자리의 사과는 미리 한꺼번에 쉬는 층에서 뺀다.
+                    if(d < w.max) still = false;
+                    if(d < w.from || d >= w.to || d >= w.max) continue;
+                    const push = w.power * Math.max(w.floor, 1 - d / w.max);
                     a.vz += 15 * push; a.vr += (p.x < w.x ? -1 : 1) * push * 0.9;
                 }
                 const target = a.picked ? 1 : a === this.hover && !this.drag ? 0.45 : 0;
@@ -1772,17 +1947,31 @@ const Game = {
                     a.vx = (a.vx - k * a.x * dt) * d; a.vy = (a.vy - k * a.y * dt) * d; a.vr = (a.vr - k * a.rot * dt) * d; a.vz = (a.vz - 300 * a.z * dt) * Math.exp(-dt * 9);
                     a.x += a.vx * dt; a.y += a.vy * dt; a.rot += a.vr * dt; a.z += a.vz * dt;
                     if(Math.abs(a.x) + Math.abs(a.y) < 0.12 && Math.abs(a.vx) + Math.abs(a.vy) < 4 && Math.abs(a.rot) < 0.004 && Math.abs(a.vr) < 0.1 && Math.abs(a.z) < 0.01 && Math.abs(a.vz) < 0.2) a.x = a.y = a.vx = a.vy = a.rot = a.vr = a.z = a.vz = 0;
-                    else busy = true;
+                    else { still = false; busy = true; }
+                }
+                if(a.lift || a.picked) still = false;
+                const want = still ? (a.hide ? 2 : 1) : 0;
+                if(want !== a.rest) {
+                    if(a.rest) { a.rest = 0; dirty = true; }
+                    if(want) settled.push(a);
                 }
                 const hop = Math.max(-0.35, a.z);
                 scale *= 1 + a.lift * 0.09 + hop * 0.16;
                 let rot = a.rot + turn;
                 if(a.picked && exact) { rot += Math.sin(now * 0.05 + r * 2.1 + c * 1.3) * 0.045; busy = true; }
-                x.globalAlpha = alpha * (1 - a.lift * 0.25);
-                const spread = shadeW * (1 + a.lift * 0.16) * Math.max(1, scale);
-                x.drawImage(shade, p.x + a.x + cell * (0.05 + a.lift * 0.04) - spread / 2, p.y + a.y + cell * (0.10 + a.lift * 0.09 + Math.max(0, hop) * 0.12) - spread / 2, spread, spread);
-                queue.push([a, p.x + a.x, p.y + a.y - (a.lift * 0.05 + hop * 0.13) * cell, scale, rot, alpha]);
+                movers.push({ a, x: p.x + a.x, y: p.y + a.y, scale, rot, alpha, hop, want });
             }
+        }
+        // 멈춘 사과는 모아서 한 번에 쉬는 층으로 옮긴다. 하나 멈출 때마다 다시 그리면 오히려 느리다.
+        if(settled.length) {
+            if(dirty || !busy || now - this.restAt > 180) dirty = true;
+            else busy = true;
+        }
+        if(dirty) { this.drawRest(movers); this.restAt = now; }
+        for(const m of movers) {
+            if(m.a.rest) continue;
+            this.drawShade(x, m);
+            queue.push([m.a, m.x, m.y - (m.a.lift * 0.05 + m.hop * 0.13) * cell, m.scale, m.rot, m.alpha]);
         }
         const ringTone = this.drag ? (exact ? 'exact' : over ? 'over' : 'plain') : null;
         if(this.ring) this.drawRing(x, this.ring, ringTone, 1, false);
@@ -1826,6 +2015,31 @@ const Game = {
             busy = true;
         }
         return busy;
+    },
+
+    drawShade(x, { a, x: cx, y: cy, scale, alpha, hop }) {
+        const cell = this.board.cell, shade = Art.shadow, spread = shade.width / this.dpr * (1 + a.lift * 0.16) * Math.max(1, scale);
+        x.globalAlpha = alpha * (1 - a.lift * 0.25);
+        x.drawImage(shade, cx + cell * (0.05 + a.lift * 0.04) - spread / 2, cy + cell * (0.10 + a.lift * 0.09 + Math.max(0, hop) * 0.12) - spread / 2, spread, spread);
+        x.globalAlpha = 1;
+    },
+
+    // 가만히 있는 사과만 따로 담는 층. 드래그하거나 조각이 날아다니는 동안 이 층은 다시 그리지 않는다.
+    drawRest(apples) {
+        const x = $('rest').getContext('2d'), b = this.board, m = b.margin;
+        x.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+        x.clearRect(0, 0, b.w + m * 2, b.h + m * 2);
+        x.translate(m - b.x, m - b.y);
+        const still = apples.filter((apple) => (apple.a.rest = apple.want));
+        for(const apple of still) this.drawShade(x, apple);
+        for(const { a, x: cx, y: cy } of still) Art.drawCell(x, a, cx, cy, 1, 0, this.dpr);
+        this.restStale = false;
+    },
+    wipeRest() {
+        const el = $('rest');
+        el.getContext('2d').setTransform(1, 0, 0, 1, 0, 0);
+        el.getContext('2d').clearRect(0, 0, el.width, el.height);
+        this.restStale = true;
     },
 
     drawRing(x, rect, tone, alpha, over) {
@@ -1903,6 +2117,16 @@ const Game = {
             this.audioMaster = this.audioCtx.createGain();
             this.audioMaster.gain.value = 0.9;
             this.audioMaster.connect(this.audioCtx.destination);
+            // 효과음과 음악을 따로 묶고, 겹쳐도 찌그러지지 않게 마지막에 눌러 준다.
+            const limiter = this.audioCtx.createDynamicsCompressor();
+            Object.entries({ threshold: -9, knee: 6, ratio: 14, attack: 0.003, release: 0.16 }).forEach(([name, value]) => { limiter[name].value = value; });
+            limiter.connect(this.audioMaster);
+            [this.audioSfx, this.audioMusic] = [SFX_GAIN, MUSIC_GAIN].map((level) => {
+                const bus = this.audioCtx.createGain();
+                bus.gain.value = level;
+                bus.connect(limiter);
+                return bus;
+            });
         }
         const resume = this.audioCtx.state === "suspended"
             ? this.audioCtx.resume()
@@ -1944,7 +2168,7 @@ const Game = {
 
     updateMusic() {
         const play = this.soundOn && this.musicOn && this.audioEnabled && this.active && !this.paused;
-        if(play) Music.play(this.audioCtx, this.audioMaster); else Music.stop();
+        if(play) Music.play(this.audioCtx, this.audioMusic); else Music.stop();
     },
 
     updateSoundControl() {
@@ -1956,18 +2180,21 @@ const Game = {
         if(!this.soundOn || !this.audioEnabled || !this.audioCtx || !this.audioMaster || this.audioCtx.state !== "running") return;
         const ctx = this.audioCtx;
         const now = ctx.currentTime;
-        const schedule = ({ at = 0, from, to = from, duration, volume, wave = "sine" }) => {
+        // vary(센트)만큼 높이를 조금씩 흔들어 같은 소리가 기계처럼 반복되지 않게 한다.
+        const schedule = ({ at = 0, from, to = from, duration, volume, wave = "sine", vary = 0 }) => {
             const startAt = now + at;
+            volume *= vary ? 0.88 + Math.random() * 0.24 : 1;
             const gain = ctx.createGain();
             const osc = ctx.createOscillator();
             osc.type = wave;
+            osc.detune.value = (Math.random() * 2 - 1) * vary;
             osc.frequency.setValueAtTime(Math.max(1, from), startAt);
             osc.frequency.exponentialRampToValueAtTime(Math.max(1, to), startAt + duration);
             gain.gain.setValueAtTime(0.0001, startAt);
             gain.gain.exponentialRampToValueAtTime(volume, startAt + Math.min(0.018, duration * 0.25));
             gain.gain.exponentialRampToValueAtTime(0.0001, startAt + duration);
             osc.connect(gain);
-            gain.connect(this.audioMaster);
+            gain.connect(this.audioSfx);
             osc.addEventListener('ended', () => {
                 osc.disconnect();
                 gain.disconnect();
@@ -1990,10 +2217,10 @@ const Game = {
                 { at: 0.075, from: 523, duration: 0.065, volume: 0.022, wave: "triangle" },
                 { at: 0.15, from: 659, to: 720, duration: 0.11, volume: 0.028, wave: "triangle" },
             ],
-            pick: [{ from: 300 + Math.min(10, Number(detail.sum) || 0) * 26, duration: 0.03, volume: 0.008, wave: "sine" }],
+            pick: [{ from: 300 + Math.min(10, Number(detail.sum) || 0) * 26, duration: 0.03, volume: 0.008, wave: "sine", vary: 30 }],
             ready10: [{ from: 988, to: 1175, duration: 0.07, volume: 0.016, wave: "sine" }],
             hit: [
-                { from: 210, to: 90, duration: 0.07, volume: 0.05, wave: "triangle" },
+                { from: 210, to: 90, duration: 0.07, volume: 0.05, wave: "triangle", vary: 140 },
                 { at: 0.02, from: note, duration: 0.1, volume: 0.032, wave: "triangle" },
                 ...Array.from({ length: Math.min(5, points - 1) }, (_, i) => ({ at: 0.05 + i * 0.035, from: note * [1.25, 1.5, 2, 2.5, 3][i], duration: 0.08, volume: 0.016, wave: "sine" })),
             ],
@@ -2008,13 +2235,13 @@ const Game = {
                 { at: 0.24, from: 1319, duration: 0.2, volume: 0.026, wave: "sine" },
             ],
             clear: [523, 659, 784, 1047, 1319, 1568, 2093].map((from, i) => ({ at: 0.1 + i * 0.085, from, duration: i === 6 ? 0.5 : 0.14, volume: 0.03, wave: "triangle" })),
-            miss: [{ from: 180, to: 112, duration: 0.14, volume: 0.026, wave: "sine" }],
+            miss: [{ from: 180, to: 112, duration: 0.14, volume: 0.026, wave: "triangle", vary: 60 }],
             shuffle: [
                 { from: 420, to: 720, duration: 0.13, volume: 0.018, wave: "triangle" },
                 { at: 0.08, from: 640, to: 980, duration: 0.15, volume: 0.022, wave: "sine" },
             ],
             tick: [{ from: 760 + (5 - Math.max(1, Number(detail.remaining) || 5)) * 35, duration: 0.045, volume: 0.016, wave: "square" }],
-            drop: [{ from: 240 + (Number(detail.step) || 0) * 260, to: 180 + (Number(detail.step) || 0) * 220, duration: 0.05, volume: 0.014, wave: "triangle" }],
+            drop: [{ from: 240 + (Number(detail.step) || 0) * 260, to: 180 + (Number(detail.step) || 0) * 220, duration: 0.05, volume: 0.014, wave: "triangle", vary: 90 }],
             end: [
                 { from: 392, to: 330, duration: 0.12, volume: 0.021, wave: "triangle" },
                 { at: 0.13, from: 294, to: 220, duration: 0.16, volume: 0.02, wave: "sine" },
@@ -2027,6 +2254,13 @@ const Game = {
             ],
         };
         (cues[type] || cues.hit).forEach(schedule);
+        // 큰 소리가 날 때는 음악이 잠깐 비켜 준다.
+        if(["gold", "mile", "best", "clear", "shuffle"].includes(type)) {
+            const level = this.audioMusic.gain;
+            level.cancelScheduledValues(now);
+            level.setTargetAtTime(MUSIC_GAIN * 0.35, now, 0.03);
+            level.setTargetAtTime(MUSIC_GAIN, now + 0.5, 0.18);
+        }
     },
 
     /* ---------- 기록과 도전장 ---------- */
@@ -2056,11 +2290,11 @@ const Game = {
     },
 
     getModeLabel(mode = this.mode) {
-        return mode === "rush" ? "60초" : "120초";
+        return mode === "daily" ? "오늘의 상자" : mode === "rush" ? "60초" : "120초";
     },
 
     getBestKey(mode = this.mode) {
-        return `apple_best_v${SCORE_VERSION}_${this.getLayoutKey()}_${mode}`;
+        return this.getRecordKey("best", mode);
     },
 
     getLocalBest(mode = this.mode) {
@@ -2072,7 +2306,8 @@ const Game = {
     },
 
     getRecordKey(kind, mode = this.mode) {
-        return `apple_${kind}_v${SCORE_VERSION}_${this.getLayoutKey()}_${mode}`;
+        // 오늘의 상자는 날마다 다른 판이라 기록도 날짜별로 둔다.
+        return `apple_${kind}_v${SCORE_VERSION}_${this.getLayoutKey()}_${mode === "daily" ? `daily-${this.day}` : mode}`;
     },
     getLocalClear() { return Number(localStorage.getItem(this.getRecordKey("clear"))) || 0; },
     getLocalPace() { return unpackPace(localStorage.getItem(this.getRecordKey("pace"))); },
@@ -2097,7 +2332,7 @@ const Game = {
         const url = new URL(window.location.href);
         url.search = ""; url.hash = "";
         url.searchParams.set('challenge', '1');
-        url.searchParams.set('mode', this.mode);
+        url.searchParams.set('mode', this.mode === "rush" ? "rush" : "classic");
         url.searchParams.set('score', Math.max(0, Math.round(this.score)));
         url.searchParams.set('box', this.seed.toString(36));
         url.searchParams.set('pace', packPace(paceOf(this.hits, this.modeTime)));
@@ -2122,7 +2357,7 @@ const Game = {
 
     share() {
         const text = this.clearTime ? `사과 팡팡에서 170개를 ${this.clearTime.toFixed(1)}초에 모두 땄어요. 같은 판으로 붙어 볼래요?`
-            : `사과 팡팡 ${this.getModeLabel()} 동안 ${this.score}개 땄어요. 같은 판으로 붙어 볼래요?`;
+            : `사과 팡팡 ${this.mode === "daily" ? "오늘의 상자에서" : `${this.getModeLabel()} 동안`} ${this.score}개 땄어요. 같은 판으로 붙어 볼래요?`;
         const message = `${text} ${this.buildShareUrl()}`;
         const copy = () => navigator.clipboard?.writeText(message)
             .then(() => this.showToast("도전장을 복사했어요"))
