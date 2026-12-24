@@ -255,6 +255,14 @@
         return VARIETY_NEEDS.filter((need) => need <= (Number(gold) || 0)).length;
     }
 
+    // 다음 품종까지: 몇 번째 품종인지, 몇 개 남았는지, 그 사이 얼마나 모았는지(0~1). 모두 열었으면 null.
+    function nextVariety(gold) {
+        const have = Math.max(0, Number(gold) || 0), at = openVarieties(have);
+        if(at >= VARIETY_NEEDS.length) return null;
+        const from = VARIETY_NEEDS[at - 1], need = VARIETY_NEEDS[at];
+        return { index: at, left: need - have, ratio: (have - from) / (need - from) };
+    }
+
     // 기기 시간으로 오늘 날짜. 자정이 지나면 새 상자가 나온다.
     function dayKey(date = new Date()) {
         return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((part) => String(part).padStart(2, '0')).join('-');
@@ -290,6 +298,15 @@
         const at = Math.min(second / PACE_STEP, pace.length), low = Math.floor(at);
         const from = low ? pace[low - 1] : 0, to = pace[Math.min(low, pace.length - 1)];
         return Math.floor(from + (to - from) * (at - low));
+    }
+
+    // 최고 기록에 졌을 때, 몇 초까지 앞서 있었는지. 15초도 못 버텼으면 0.
+    function ledUntil(hits, best, seconds) {
+        if(!Array.isArray(best) || !best.length) return 0;
+        const mine = paceOf(hits, seconds), size = Math.min(mine.length, best.length);
+        if(!size || mine[size - 1] >= best[size - 1]) return 0;
+        for(let i = size - 1; i >= 0; i--) if(mine[i] > best[i]) return (i + 1) * PACE_STEP >= 15 ? (i + 1) * PACE_STEP : 0;
+        return 0;
     }
 
     function packPace(pace) {
@@ -366,6 +383,8 @@
         BOX_SIZE,
         VARIETY_NEEDS,
         openVarieties,
+        nextVariety,
+        ledUntil,
         dayKey,
         dailySeed,
         nextStreak,

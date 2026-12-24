@@ -27,6 +27,8 @@ const {
     BOX_SIZE,
     VARIETY_NEEDS,
     openVarieties,
+    nextVariety,
+    ledUntil,
     dayKey,
     dailySeed,
     nextStreak,
@@ -180,6 +182,23 @@ test('황금 사과를 모으면 품종이 차례로 열린다', () => {
     assert.equal(openVarieties(VARIETY_NEEDS[1] - 1), 1);
     assert.equal(openVarieties(VARIETY_NEEDS[1]), 2);
     assert.equal(openVarieties(9999), VARIETY_NEEDS.length);
+});
+
+test('다음 품종까지 남은 개수와 모은 비율을 알려 준다', () => {
+    assert.deepEqual(nextVariety(0), { index: 1, left: 10, ratio: 0 });
+    assert.deepEqual(nextVariety(7), { index: 1, left: 3, ratio: 0.7 });
+    assert.deepEqual(nextVariety(20), { index: 2, left: 10, ratio: 0.5 });
+    assert.equal(nextVariety(VARIETY_NEEDS.at(-1)), null);
+    assert.equal(nextVariety(Number.NaN).left, 10);
+});
+
+test('진 판에서는 최고 기록보다 언제까지 앞섰는지 찾는다', () => {
+    const best = [2, 4, 6, 8, 20, 30];
+    const hits = [{ at: 3, score: 4 }, { at: 9, score: 9 }, { at: 28, score: 12 }];
+    assert.equal(ledUntil(hits, best, 30), 20);
+    assert.equal(ledUntil([{ at: 3, score: 4 }], best, 30), 0, '처음 몇 초만 앞선 것은 말하지 않는다');
+    assert.equal(ledUntil([{ at: 3, score: 40 }], best, 30), 0, '이긴 판에는 쓰지 않는다');
+    assert.equal(ledUntil(hits, null, 30), 0);
 });
 
 test('오늘의 상자는 날짜마다 다르고 같은 날에는 누구에게나 같다', () => {

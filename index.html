@@ -131,14 +131,19 @@
         #variety-note { display: block; color: var(--muted); font-size: var(--t-note); }
         #varieties { display: flex; flex: none; margin-right: -4px; }
         .variety { display: grid; place-items: center; width: 44px; height: 48px; padding: 0; border: 0; border-radius: 12px; background: transparent; cursor: pointer; }
-        .variety canvas { width: 44px; height: 44px; transform: scale(0.78); transition: transform 0.24s var(--ease-out); }
-        .variety[aria-pressed="true"] canvas { transform: scale(1.04); }
-        .variety:active canvas { transform: scale(0.7); }
+        .seed { position: relative; display: block; width: 44px; height: 44px; }
+        .seed canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+        .seed canvas + canvas { clip-path: inset(var(--empty, 100%) 0 0 0); transition: clip-path 0.7s var(--ease-out); }
+        .variety .seed { transform: scale(0.78); transition: transform 0.24s var(--ease-out); }
+        .variety[aria-pressed="true"] .seed { transform: scale(1.04); }
+        .variety:active .seed { transform: scale(0.7); }
         .mode-btn { position: relative; min-height: var(--control); padding: 0; white-space: nowrap; border: 0; background: transparent; color: var(--muted); cursor: pointer; border-radius: var(--radius); }
         .mode-btn[aria-pressed="true"] { color: var(--ink); }
         #start-button { width: 100%; }
         .intro { position: relative; }
-        .intro .icon-btn { position: absolute; top: calc((var(--t-title) * 1.1 - 44px) / 2); right: -10px; }
+        .intro .icon-btn { position: absolute; top: calc((var(--t-title) * 1.1 - 44px) / 2); right: -10px; display: flex; flex-direction: row-reverse; gap: 4px; width: auto; padding: 0 10px; }
+        .sound-label { color: var(--muted); font-size: var(--t-note); }
+        [aria-pressed="true"] .sound-label { display: none; }
 
         /* 게임 상단 줄 */
         #hud { position: absolute; z-index: 1; pointer-events: none; display: grid; grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); column-gap: 10px; align-items: end; }
@@ -192,7 +197,8 @@
         .facts dd { margin: 0; color: var(--ink); font-variant-numeric: tabular-nums; }
         .pile-slot { flex: 1; min-height: 0; }
         #res-unlock { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
-        #res-unlock canvas { flex: none; width: 36px; height: 36px; margin-left: -4px; }
+        #res-unlock .seed { flex: none; width: 36px; height: 36px; margin-left: -4px; }
+        #res-message span { display: inline-block; }
         .result-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
         .result-actions .primary { grid-column: 1 / -1; }
         #screen-result.locked button { pointer-events: none; }
@@ -225,11 +231,12 @@
         }
         /* PC: 글과 버튼은 왼쪽 한 줄기, 사과는 나머지 화면 전체 */
         @media (min-width: 900px) and (pointer: fine) {
-            :root { --t-body: 1.125rem; --t-note: 1rem; --t-title: 4rem; --t-figure: 2.5rem; --t-score: 11rem; --control: 56px; --column: 340px; --top: 40px; --bottom: 40px; }
+            :root { --t-body: 1.125rem; --t-note: 1rem; --t-title: 4rem; --t-figure: 2.5rem; --t-score: 11rem; --control: 56px; --column: 372px; --top: 40px; --bottom: 40px; }
             #screen-start { display: grid; grid-template-columns: var(--column); align-content: center; }
             .lead { margin-top: 12px; }
             .hero-slot { position: absolute; margin: 0; left: calc(var(--edge) + var(--column) * 0.86); right: 0; top: 0; bottom: 0; }
             .controls { margin-top: 48px; }
+            .orchard { padding-block: 4px 20px; }
             #screen-result { justify-content: flex-start; padding-top: clamp(28px, 7dvh, 72px); }
             .pile-slot { display: none; }
             .time-track { height: 8px; border-radius: 4px; }
@@ -238,7 +245,7 @@
             .result-actions .primary { min-width: 200px; }
         }
         @media (min-width: 1700px) and (min-height: 900px) and (pointer: fine) {
-            :root { --t-body: 1.25rem; --t-note: 1.125rem; --t-title: 5rem; --t-figure: 3rem; --t-score: 13rem; --control: 64px; --column: 400px; }
+            :root { --t-body: 1.25rem; --t-note: 1.125rem; --t-title: 5rem; --t-figure: 3rem; --t-score: 13rem; --control: 64px; --column: 448px; }
         }
         @media (min-width: 900px) and (max-height: 700px) and (pointer: fine) {
             :root { --t-title: 3.25rem; --t-score: 8rem; --control: 50px; --top: 20px; --bottom: 20px; }
@@ -267,6 +274,7 @@
             <h1 class="title">사과 팡팡</h1>
             <button type="button" class="icon-btn" data-sound aria-pressed="false" aria-label="소리" onclick="Game.toggleSound()">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path data-off d="m16 9.5 5 5m0-5-5 5"/><path data-on d="M15.5 9a4.2 4.2 0 0 1 0 6m2.7-8.7a8 8 0 0 1 0 11.4"/></svg>
+                <span class="sound-label" aria-hidden="true">소리 켜기</span>
             </button>
             <p class="lead">드래그로 묶은 숫자의 합이 10이면 터져요</p>
             <p id="challenge-banner" class="challenge" hidden></p>
@@ -354,7 +362,7 @@
             <div><dt>한 번에 최대</dt><dd id="res-biggest-pop">0개</dd></div>
             <div id="res-gold-row" hidden><dt>황금 사과</dt><dd id="res-gold">0개</dd></div>
         </dl>
-        <p id="res-unlock" hidden><canvas aria-hidden="true"></canvas><span></span></p>
+        <p id="res-unlock" hidden><span class="seed" aria-hidden="true"></span><span></span></p>
         <p id="save-state" class="sr-only" role="status" aria-live="polite"></p>
         <div id="pile-slot" class="pile-slot" aria-hidden="true"></div>
         <div class="result-actions">
@@ -410,14 +418,20 @@ const Art = {
     paint(gold = 0, variety = this.variety) {
         return { gold, ink: gold ? [0.030, 0.007, 0.002] : variety.ink, colors: variety.colors };
     },
-    // 고르기 버튼에 들어가는 작은 사과. 잠겨 있으면 모양만 남긴다.
-    thumb(el, variety, locked) {
-        const size = Math.round((Number.parseFloat(getComputedStyle(el).width) || 44) * Math.min(3, window.devicePixelRatio || 1)), gl = this.renderer(), x = (el.width = el.height = size, el.getContext('2d'));
-        if(gl) x.drawImage(gl.drawApple({ width: size * 2, height: size * 2, scale: 0.74, y: -0.07, pitch: 0.31, seed: 1, ...this.paint(0, variety) }), 0, 0, size, size);
-        else this.flatApple(x, size / 2, size * 0.53, size, '', 0, 0, variety);
-        if(!locked) return;
-        x.globalCompositeOperation = 'source-in';
-        x.fillStyle = 'rgba(22, 48, 31, 0.24)'; x.fillRect(0, 0, size, size);
+    // 고르기 버튼에 들어가는 작은 사과. 그림자 위에 색 있는 사과를 겹쳐 두고, 모은 만큼 아래에서부터 차오르게 한다.
+    drawSeed(el, variety) {
+        if(!el.children.length) el.append(document.createElement('canvas'), document.createElement('canvas'));
+        const size = Math.round((Number.parseFloat(getComputedStyle(el).width) || 44) * Math.min(3, window.devicePixelRatio || 1)), gl = this.renderer();
+        const [shade, color] = [...el.children].map((c) => { c.width = c.height = size; return c.getContext('2d'); });
+        if(gl) color.drawImage(gl.drawApple({ width: size * 2, height: size * 2, scale: 0.74, y: -0.07, pitch: 0.31, seed: 1, ...this.paint(0, variety) }), 0, 0, size, size);
+        else this.flatApple(color, size / 2, size * 0.53, size, '', 0, 0, variety);
+        shade.drawImage(color.canvas, 0, 0);
+        shade.globalCompositeOperation = 'source-in';
+        shade.fillStyle = 'rgba(22, 48, 31, 0.24)'; shade.fillRect(0, 0, size, size);
+    },
+    // 사과 몸통은 그림 높이의 22%에서 92% 사이에 있다.
+    fillSeed(el, ratio) {
+        el.style.setProperty('--empty', ratio >= 1 ? '0%' : ratio <= 0 ? '100%' : `${92 - ratio * 70}%`);
     },
 
     renderer() {
@@ -885,7 +899,7 @@ const DEFAULT_NICK = "플레이어";
 const {
     SCORE_VERSION, COMBO_WINDOW_MS, MOBILE_BOARD,
     BOX_SIZE, scoreForApples, nextCombo, isBigPop, dragCell, selectRange, findTen, nearestTen, createBox, transpose, shakeBox,
-    paceOf, packPace, unpackPace, goalText, openVarieties, VARIETY_NEEDS, dayKey, dailySeed, nextStreak, resultMessage, isFever, FEVER_COMBO, boardForLayout,
+    paceOf, packPace, unpackPace, goalText, openVarieties, nextVariety, ledUntil, VARIETY_NEEDS, dayKey, dailySeed, nextStreak, resultMessage, isFever, FEVER_COMBO, boardForLayout,
 } = window.AppleBurstRules;
 let ROWS = MOBILE_BOARD.rows, COLS = MOBILE_BOARD.cols;
 const MAX_RANK_SCORE = BOX_SIZE, SAVE_COOLDOWN_MS = 8000;
@@ -898,7 +912,7 @@ const Game = {
     dpr: 1, vw: 0, vh: 0, board: { x: 0, y: 0, w: 0, h: 0, cell: 0, pad: 0 },
     score: 0, time: DEFAULT_TIME, mode: "classic", modeTime: DEFAULT_TIME,
     cleared: 0, gold: 0, shakes: 0, combo: 0, maxCombo: 0, lastHitAt: 0, bigPops: 0, biggestPop: 0,
-    playStartedAt: 0, introEndsAt: 0, roundEndsAt: 0, pausedAt: 0, timer: null, scoreSaved: false, startingBest: 0, startingClear: 0, startingPace: null, hits: [], seed: 0, clearTime: 0, lastActAt: 0, day: '', opened: null, varietyTimer: null, restAt: 0, restStale: true, freeze: null, missed: null, challenge: null,
+    playStartedAt: 0, introEndsAt: 0, roundEndsAt: 0, pausedAt: 0, timer: null, scoreSaved: false, startingBest: 0, startingClear: 0, startingPace: null, hits: [], seed: 0, clearTime: 0, lastActAt: 0, day: '', opened: null, growing: null, varietyTimer: null, restAt: 0, restStale: true, freeze: null, missed: null, challenge: null,
     grid: [], waves: [], hover: null, recordShown: false, drag: null, ring: null, ringOut: null, tutorial: null,
     hero: { yaw: 0, pitch: 0, vyaw: 0, vpitch: 0, tyaw: 0, tpitch: 0, squash: 0, vsquash: 0, turn: 0, shown: false, drag: null, quality: 1 },
     pointerId: null, frameId: 0, lastFrame: 0, fontsReady: null,
@@ -1274,13 +1288,15 @@ const Game = {
         if(!box.children.length) VARIETIES.forEach((variety, i) => {
             const button = document.createElement('button');
             button.type = 'button'; button.className = 'variety';
-            button.append(document.createElement('canvas'));
+            button.append(Object.assign(document.createElement('span'), { className: 'seed' }));
             button.addEventListener('click', () => this.pickVariety(i));
             box.append(button);
         });
-        // 열린 개수가 그대로면 다시 그리지 않는다.
-        if(box.dataset.open !== String(open)) VARIETIES.forEach((variety, i) => Art.thumb(box.children[i].firstChild, variety, i >= open));
-        box.dataset.open = open;
+        // 화면 배율이 그대로면 다시 그리지 않는다.
+        if(box.dataset.dpr !== String(this.dpr)) VARIETIES.forEach((variety, i) => Art.drawSeed(box.children[i].firstChild, variety));
+        box.dataset.dpr = this.dpr;
+        const next = nextVariety(this.getGold());
+        VARIETIES.forEach((variety, i) => Art.fillSeed(box.children[i].firstChild, i < open ? 1 : i === next?.index ? next.ratio : 0));
         this.updateVarieties();
     },
 
@@ -1333,7 +1349,7 @@ const Game = {
         this.combo = 0; this.maxCombo = 0; this.lastHitAt = 0; this.bigPops = 0; this.biggestPop = 0;
         this.scoreSaved = false; this.startingBest = this.getLocalBest(); this.startingClear = this.getLocalClear(); this.startingPace = this.getLocalPace();
         this.drag = this.ring = this.ringOut = null; this.grid = [];
-        this.day = dayKey(); this.opened = null; this.freeze = null;
+        this.day = dayKey(); this.opened = this.growing = null; this.freeze = null;
         this.applyVariety();
         this.wipeRest();
         this.hideCombo();
@@ -1467,7 +1483,7 @@ const Game = {
         this.hideCombo();
         this.updateHud();
         Music.stop();
-        const before = openVarieties(this.getGold());
+        const before = openVarieties(this.getGold()), grown = nextVariety(this.getGold());
         if(this.gold) localStorage.setItem(GOLD_KEY, this.getGold() + this.gold);
         const open = openVarieties(this.getGold());
         if(open > before) {
@@ -1475,6 +1491,8 @@ const Game = {
             this.opened = VARIETIES[open - 1];
             localStorage.setItem(VARIETY_KEY, this.opened.id);
         }
+        // 결과 화면에서 다음 품종이 얼마나 찼는지 보여 준다. 이번 판에 모은 만큼 차오른다.
+        this.growing = grown && { ...grown, to: open > before ? 1 : nextVariety(this.getGold()).ratio };
         if(this.mode === "daily") this.keepStreak();
         const now = performance.now(), cell = this.board.cell;
         this.hover = null;
@@ -1521,21 +1539,33 @@ const Game = {
         $('res-gold-row').hidden = !this.gold;
         $('res-gold').textContent = `${this.gold}개`;
         document.getElementById('retry-button').innerText = `${this.modeTime}초 다시 하기`;
-        $('res-unlock').hidden = !this.opened;
-        if(this.opened) $('res-unlock').lastElementChild.textContent = `새 품종 ${this.opened.name}가 열렸어요`;
+        if(this.mode === "daily") $('retry-button').textContent = "오늘의 상자 다시 하기";
+        const growing = this.growing, seed = $('res-unlock').firstElementChild;
+        $('res-unlock').hidden = !growing;
+        if(growing) $('res-unlock').lastElementChild.textContent = this.opened ? `새 품종 ${this.opened.name}가 열렸어요` : `${VARIETIES[growing.index].name}까지 황금 사과 ${nextVariety(this.getGold()).left}개`;
         const message = $('res-message'), screen = $('screen-result');
-        message.textContent = resultMessage({ score: this.score, best: previousBest, challenge, clearTime: this.clearTime, bestClear: this.startingClear });
+        const led = challenge || this.clearTime || this.score >= previousBest ? 0 : ledUntil(this.hits, this.startingPace, this.modeTime);
+        const first = document.createElement('span'), then = document.createElement('span');
+        first.textContent = resultMessage({ score: this.score, best: previousBest, challenge, clearTime: this.clearTime, bestClear: this.startingClear });
+        message.replaceChildren(first);
+        if(led) {
+            // 좁은 화면에서는 문장 사이에서만 줄이 바뀐다.
+            first.textContent += '.';
+            then.textContent = `${led}초까지는 앞섰어요`;
+            message.append(' ', then);
+        }
         message.classList.remove('rise');
         message.style.visibility = 'hidden';
         screen.classList.remove('record');
         screen.classList.add('locked');
         this.saveScore();
         this.showScreen("result");
-        if(this.opened) Art.thumb($('res-unlock').firstElementChild, this.opened, false);
+        if(growing) { Art.drawSeed(seed, VARIETIES[growing.index]); Art.fillSeed(seed, growing.ratio); }
         this.pileDone = () => {
             this.pileDone = null;
             message.style.visibility = '';
             message.classList.add('rise');
+            if(growing) Art.fillSeed(seed, growing.to);
             if(!isNewBest) return;
             screen.classList.add('record');
             this.bump($('res-score'), 1.06);
