@@ -6,6 +6,7 @@
     <title>사과 팡팡</title>
     <meta name="description" content="드래그로 묶은 숫자의 합이 10이면 터지는 사과 170개 퍼즐">
     <meta name="theme-color" content="#e4ecd8">
+    <meta name="color-scheme" content="only light">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -30,7 +31,6 @@
             --well: rgba(22, 48, 31, 0.08);
             --red: #c4281a;
             --red-dark: #a51d12;
-            --gold: #ffd24a;
 
             /* 글자 크기는 이 다섯 단계만 쓴다. */
             --t-note: 0.8125rem;
@@ -141,7 +141,8 @@
         .mode-btn[aria-pressed="true"] { color: var(--ink); }
         #start-button { width: 100%; }
         .intro { position: relative; }
-        .intro .icon-btn { position: absolute; top: calc((var(--t-title) * 1.1 - 44px) / 2); right: -10px; display: flex; flex-direction: row-reverse; gap: 4px; width: auto; padding: 0 10px; }
+        /* 아이콘 획의 오른쪽 끝을 아래 버튼의 오른쪽 선에 맞춘다. */
+        .intro .icon-btn { position: absolute; top: calc((var(--t-title) * 1.1 - 44px) / 2); right: -12px; display: flex; flex-direction: row-reverse; gap: 4px; width: auto; padding: 0 10px; }
         .sound-label { color: var(--muted); font-size: var(--t-note); }
         [aria-pressed="true"] .sound-label { display: none; }
 
@@ -176,7 +177,7 @@
         .sheet .btn { width: 100%; }
         .sheet .btn + .btn { margin-top: 8px; }
         .sheet .sound-row { display: flex; align-items: center; justify-content: space-between; min-height: 44px; margin-top: 12px; }
-        .sheet .sound-row .icon-btn { margin-right: -10px; }
+        .sheet .sound-row .icon-btn { margin-right: -12px; }
         .sheet .sound-row + .sound-row { margin-top: 0; }
 
         #time-up { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; pointer-events: none; }
@@ -196,11 +197,11 @@
         .facts div { display: flex; gap: 5px; }
         .facts dd { margin: 0; color: var(--ink); font-variant-numeric: tabular-nums; }
         .pile-slot { flex: 1; min-height: 0; }
-        #res-unlock { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+        #res-unlock { word-break: keep-all; display: flex; align-items: center; gap: 6px; margin-top: 4px; }
         #res-unlock .seed { flex: none; width: 36px; height: 36px; margin-left: -4px; }
         #res-message span { display: inline-block; }
         .result-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-        .result-actions .primary { grid-column: 1 / -1; }
+        .result-actions .primary, .result-actions .btn:has(+ [hidden]) { grid-column: 1 / -1; }
         #screen-result.locked button { pointer-events: none; }
         .rise { animation: rise 0.42s var(--ease-out) backwards; }
         @keyframes rise { from { opacity: 0; transform: translateY(12px); } }
@@ -368,7 +369,7 @@
         <div class="result-actions">
             <button type="button" id="retry-button" class="btn primary" onclick="Game.start()">60초 다시 하기</button>
             <button type="button" class="btn" onclick="Game.showLobby()">모드 바꾸기</button>
-            <button type="button" class="btn" onclick="Game.share()">도전장 보내기</button>
+            <button type="button" id="share-button" class="btn" onclick="Game.share()">도전장 보내기</button>
         </div>
     </section>
 
@@ -467,11 +468,14 @@ const Art = {
     },
 
     // 게임판 사과: 가로로 0(숫자 없음)~9, 세로로 모양 변형
-    bakeBoard(cellPx) {
+    broke(gl) { return this.gl !== gl || Boolean(gl?.lost()); },
+    // 굽는 도중에 그래픽 장치를 잃으면 일부가 비어 있다. 그때만 한 번 더 굽는다.
+    bakeBoard(cellPx, again = false) {
         const size = Math.round(cellPx * this.BLEED / 2) * 2;
         if(this.size === size && this.atlas) return;
         this.size = size;
         this.atlas = this.canvas(size * 10, size * (this.VARIANTS + 1));
+        const gl = this.renderer();
         // 마지막 줄은 황금 사과. 밝은 껍질이라 숫자를 짙게 쓴다.
         for(let v = 0; v <= this.VARIANTS; v++) {
             this.row(this.atlas, v * size, size, 10, (i) => ({
@@ -480,6 +484,7 @@ const Art = {
                 text: i ? String(i) : '', decal: 1.70, decalY: -0.09, detail: 0.6,
             }));
         }
+        if(!again && this.broke(gl)) { this.atlas = null; this.bakeBoard(cellPx, true); return; }
         this.shadow = this.canvas(cellPx * 1.5, cellPx * 1.5);
         const s = this.shadow.width, x = this.shadow.getContext('2d');
         const g = x.createRadialGradient(s / 2, s / 2, s * 0.12, s / 2, s / 2, s * 0.40);
@@ -487,7 +492,7 @@ const Art = {
         x.fillStyle = g; x.fillRect(0, 0, s, s);
     },
 
-    bakeTray(el, { cols, rows, pad, cell, dpr }) {
+    bakeTray(el, { cols, rows, pad, cell, dpr }, again = false) {
         const w = Math.round((cols * cell + pad * 2) * dpr), h = Math.round((rows * cell + pad * 2) * dpr);
         const round = cell * 0.42;
         if(el.width === w && el.height === h && el.dataset.baked === this.variety.id) return;
@@ -497,6 +502,7 @@ const Art = {
         if(gl) {
             const k = Math.min(1, gl.maxSize / Math.max(w, h));
             x.drawImage(gl.drawTray({ width: Math.round(w * k), height: Math.round(h * k), cols, rows, pad: pad * dpr * k, cell: cell * dpr * k, round: round * dpr * k, tint: this.variety.tray }), 0, 0, w, h);
+            if(!again && this.broke(gl)) { el.dataset.baked = ''; this.bakeTray(el, { cols, rows, pad, cell, dpr }, true); }
             return;
         }
         x.fillStyle = '#a5bf97'; x.fillRect(0, 0, w, h);
@@ -522,16 +528,18 @@ const Art = {
 
     // 결과 화면에 쌓이는 사과. 빛 방향이 유지되도록 굴러간 각도별로 굽는다.
     ROLLS: 12,
-    bakeRolls(radiusPx) {
+    bakeRolls(radiusPx, again = false) {
         const size = Math.round(radiusPx * 2 * 1.5);
         if(this.rollSize === size && this.rolls) return;
         this.rollSize = size;
         this.rolls = this.canvas(size * this.ROLLS, size * 3);
+        const gl = this.renderer();
         for(let k = 0; k < 3; k++) {
             this.row(this.rolls, k * size, size, this.ROLLS, (i) => ({
                 scale: 0.68, pitch: k === 1 ? 0.62 : 0.24, ...this.paint(k === 2 ? 1 : 0), yaw: i * 1.3, roll: -i * Math.PI * 2 / this.ROLLS, seed: i * 0.9 + k * 4, detail: 0.8, leaf: (i + k) % 3 === 0,
             }));
         }
+        if(!again && this.broke(gl)) { this.rolls = null; this.bakeRolls(radiusPx, true); }
     },
 
     // WebGL이 없는 기기에서 쓰는 2D 사과
@@ -899,20 +907,39 @@ const DEFAULT_NICK = "플레이어";
 const {
     SCORE_VERSION, COMBO_WINDOW_MS, MOBILE_BOARD,
     BOX_SIZE, scoreForApples, nextCombo, isBigPop, dragCell, selectRange, findTen, nearestTen, createBox, transpose, shakeBox,
-    paceOf, packPace, unpackPace, goalText, openVarieties, nextVariety, ledUntil, VARIETY_NEEDS, dayKey, dailySeed, nextStreak, resultMessage, isFever, FEVER_COMBO, boardForLayout,
+    paceOf, packPace, unpackPace, goalText, wholeNumber, openVarieties, nextVariety, ledUntil, VARIETY_NEEDS, dayKey, dailySeed, nextStreak, resultMessage, isFever, FEVER_COMBO, boardForLayout,
 } = window.AppleBurstRules;
 let ROWS = MOBILE_BOARD.rows, COLS = MOBILE_BOARD.cols;
 const MAX_RANK_SCORE = BOX_SIZE, SAVE_COOLDOWN_MS = 8000;
 const GOLD_KEY = 'apple_gold_total', VARIETY_KEY = 'apple_variety', STREAK_KEY = 'apple_daily_streak';
 const TUTORIAL_KEY = `apple_tutorial_seen_v${SCORE_VERSION}`;
 
+// 저장소가 막혔거나 가득 차도 게임은 이어진다. 그때는 이 탭이 열려 있는 동안만 기억한다.
+const store = {
+    memory: new Map(),
+    get(key) {
+        if(this.memory.has(key)) return this.memory.get(key);
+        try { return localStorage.getItem(key); } catch(error) { return null; }
+    },
+    set(key, value) {
+        try { localStorage.setItem(key, value); this.memory.delete(key); } catch(error) { this.memory.set(key, String(value)); }
+    },
+    remove(key) {
+        this.memory.delete(key);
+        try { localStorage.removeItem(key); } catch(error) { /* 지울 것이 없다. */ }
+    },
+    keys() {
+        try { return Object.keys(localStorage); } catch(error) { return []; }
+    },
+};
+
 const Game = {
     app: $('app'), canvas: $('stage'), ctx: $('stage').getContext('2d'),
-    phase: "start", active: false, paused: false, desktopLayout: false,
+    phase: "start", cursor: null, active: false, paused: false, desktopLayout: false, wideBoard: false,
     dpr: 1, vw: 0, vh: 0, board: { x: 0, y: 0, w: 0, h: 0, cell: 0, pad: 0 },
     score: 0, time: DEFAULT_TIME, mode: "classic", modeTime: DEFAULT_TIME,
     cleared: 0, gold: 0, shakes: 0, combo: 0, maxCombo: 0, lastHitAt: 0, bigPops: 0, biggestPop: 0,
-    playStartedAt: 0, introEndsAt: 0, roundEndsAt: 0, pausedAt: 0, timer: null, scoreSaved: false, startingBest: 0, startingClear: 0, startingPace: null, hits: [], seed: 0, clearTime: 0, lastActAt: 0, day: '', opened: null, growing: null, varietyTimer: null, restAt: 0, restStale: true, freeze: null, missed: null, challenge: null,
+    playStartedAt: 0, introEndsAt: 0, roundEndsAt: 0, pausedAt: 0, timer: null, scoreSaved: false, startingBest: 0, startingClear: 0, startingPace: null, hits: [], seed: 0, clearTime: 0, lastActAt: 0, day: '', roundLayout: '', opened: null, growing: null, varietyTimer: null, restAt: 0, restStale: true, freeze: null, missed: null, challenge: null, challengePlayed: false,
     grid: [], waves: [], hover: null, recordShown: false, drag: null, ring: null, ringOut: null, tutorial: null,
     hero: { yaw: 0, pitch: 0, vyaw: 0, vpitch: 0, tyaw: 0, tpitch: 0, squash: 0, vsquash: 0, turn: 0, shown: false, drag: null, quality: 1 },
     pointerId: null, frameId: 0, lastFrame: 0, fontsReady: null,
@@ -920,9 +947,9 @@ const Game = {
     audioCtx: null, audioMaster: null, audioEnabled: false, soundOn: false, musicOn: true, toastTimer: null, comboTimer: null, comboAnimation: null,
 
     init() {
-        this.nick = this.cleanNick(localStorage.getItem('apple_nick') || "") || DEFAULT_NICK;
-        this.soundOn = localStorage.getItem('apple_sound') === "on";
-        this.musicOn = localStorage.getItem('apple_music') !== "off";
+        this.nick = this.cleanNick(store.get('apple_nick') || "") || DEFAULT_NICK;
+        this.soundOn = store.get('apple_sound') === "on";
+        this.musicOn = store.get('apple_music') !== "off";
         this.playerKey = this.getPlayerKey(this.nick);
         this.hero.quality = this.isTouchDevice() ? 0.7 : 1;
         this.day = dayKey();
@@ -930,13 +957,16 @@ const Game = {
         this.applyVariety();
         this.configureBoardShape();
         this.layout();
-        this.setMode(localStorage.getItem('apple_mode') || "classic");
+        this.setMode(store.get('apple_mode') || "classic");
         this.loadChallenge();
         this.updateSoundControl();
         this.bindEvents();
         if(ONLINE_RANKING_ENABLED) this.bindOnlinePanel();
         const fonts = Promise.all([document.fonts?.load(`900 40px "Orchard Sans"`, '0123456789'), document.fonts?.load(`700 16px "Orchard Sans"`, '가')]);
-        this.fontsReady = Promise.race([fonts, new Promise((resolve) => setTimeout(resolve, 1500))]).catch(() => {});
+        let late = false;
+        this.fontsReady = Promise.race([fonts, new Promise((resolve) => setTimeout(() => { late = true; resolve(); }, 1500))]).catch(() => {});
+        // 느린 연결에서 글꼴이 늦게 오면 숫자를 제 글꼴로 다시 찍는다.
+        fonts.then(() => { if(late) { Art.gl?.forgetLabels(); this.repaint(); } }).catch(() => {});
         this.fontsReady.then(() => {
             this.hero.shown = true;
             this.drawVarieties();
@@ -956,7 +986,12 @@ const Game = {
         window.addEventListener('resize', refresh);
         window.addEventListener('orientationchange', () => setTimeout(refresh, 250));
         document.addEventListener('fullscreenchange', refresh);
-        document.addEventListener('visibilitychange', () => { if(document.hidden) this.pause(); });
+        document.addEventListener('visibilitychange', () => {
+            if(document.hidden) this.pause();
+            else if(this.phase === "start" && this.day !== dayKey()) { this.day = dayKey(); this.updateBest(); }
+        });
+        // 그래픽 장치가 다시 시작되면 구워 둔 그림이 모두 지워진다.
+        this.canvas.addEventListener('contextrestored', () => this.repaint());
         document.addEventListener('keydown', (e) => this.onKey(e));
 
         this.app.addEventListener('pointerdown', (e) => this.onDown(e));
@@ -974,9 +1009,12 @@ const Game = {
     },
 
     onKey(e) {
-        if(e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
-        const key = e.key.toLowerCase();
+        if(e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey) return;
+        // 한글 자판에서는 P가 'ㅔ'로 들어온다. 그때는 자판 위치로 읽는다.
+        const typed = e.key.toLowerCase(), key = /^[a-z]$/.test(typed) ? typed : { KeyP: 'p', KeyM: 'm', KeyR: 'r' }[e.code] || typed;
         const free = document.activeElement === document.body || document.activeElement?.id === 'screen-result';
+        if(this.phase === "game" && !this.paused && (free || key.startsWith('arrow')) && this.onBoardKey(key, e.repeat)) { e.preventDefault(); return; }
+        if(e.repeat) return;
         if(key === 'escape' || key === 'p') {
             if(this.drag) this.cancelDrag();
             else if(this.paused) this.resume();
@@ -985,6 +1023,24 @@ const Game = {
         else if(key === 'enter' && this.phase === "start" && free) this.start();
         else if(key === 'r' && this.phase === "result" && !$('screen-result').classList.contains('locked')) this.start();
         else if(key === 'r' && this.paused) this.restart();
+    },
+
+    // 방향키로 칸을 옮기고, 스페이스로 잡아 넓힌 뒤 다시 스페이스로 딴다.
+    onBoardKey(key, repeat) {
+        const step = { arrowup: [-1, 0], arrowdown: [1, 0], arrowleft: [0, -1], arrowright: [0, 1] }[key], now = performance.now();
+        if(!step && key !== ' ') return false;
+        if(!this.active || this.pointerId !== null || now < this.introEndsAt - 200 || (repeat && !step)) return true;
+        document.activeElement?.blur?.();
+        this.lastActAt = now;
+        const at = this.cursor;
+        if(!at) this.cursor = { r: ROWS >> 1, c: COLS >> 1 };
+        else if(step) {
+            this.cursor = { r: clamp(at.r + step[0], 0, ROWS - 1), c: clamp(at.c + step[1], 0, COLS - 1) };
+            if(this.drag) { this.drag.to = { ...this.cursor }; this.updateSelection(); }
+        } else if(this.drag) this.check();
+        else this.holdFrom(at, 'keyboard');
+        this.wake();
+        return true;
     },
 
     onDown(e) {
@@ -1000,6 +1056,7 @@ const Game = {
         if(!taken) return;
         e.preventDefault();
         if(document.activeElement !== document.body) document.activeElement?.blur?.();
+        if(this.soundOn && !this.audioEnabled && this.phase !== "start") this.primeAudio().then(() => this.updateMusic());
         this.pointerId = e.pointerId;
         this.app.setPointerCapture?.(e.pointerId);
         this.app.style.cursor = this.phase === "game" ? 'crosshair' : 'grabbing';
@@ -1075,11 +1132,16 @@ const Game = {
         const { col, row } = this.toCell(x, y);
         const from = { r: clamp(Math.floor(row), 0, ROWS - 1), c: clamp(Math.floor(col), 0, COLS - 1) };
         this.lastActAt = performance.now();
-        this.drag = { from, to: { ...from }, pointerType, sel: null };
+        this.cursor = null;
+        this.holdFrom(from, pointerType);
+        return true;
+    },
+
+    holdFrom(from, pointerType) {
+        this.drag = { from: { ...from }, to: { ...from }, pointerType, sel: null };
         this.ringOut = null;
         this.updateSelection(true);
         this.ring = this.rangeRect(this.drag.sel);
-        return true;
     },
 
     moveDrag(x, y) {
@@ -1131,27 +1193,35 @@ const Game = {
     isTouchDevice() { return window.matchMedia('(pointer: coarse)').matches; },
     isDesktopWide() { return window.matchMedia('(min-width: 900px) and (pointer: fine)').matches; },
 
+    // 가로로 넓은 화면(PC, 눕힌 태블릿, 크게 확대한 창)에서는 판도 눕혀야 사과가 커진다. 눕힌 휴대폰은 회전 안내가 맡는다.
+    isWideBoard() {
+        return this.isDesktopWide() || (this.app.clientWidth > this.app.clientHeight * 1.15 && !this.isSidewaysPhone());
+    },
+    isSidewaysPhone() { return window.matchMedia('(orientation: landscape) and (pointer: coarse) and (max-height: 500px)').matches; },
+
     configureBoardShape() {
         this.desktopLayout = this.isDesktopWide();
-        const board = boardForLayout(this.getLayoutKey());
+        this.wideBoard = this.isWideBoard();
+        const board = boardForLayout(this.wideBoard ? "desktop" : "mobile");
         ROWS = board.rows; COLS = board.cols;
-        document.body.dataset.layout = this.getLayoutKey();
-        this.canvas.setAttribute('aria-label', `사과 게임판 ${COLS}열 ${ROWS}행. 드래그해서 합계 10을 만드세요.`);
+        document.body.dataset.layout = this.desktopLayout ? "desktop" : "mobile";
+        this.canvas.setAttribute('aria-label', `사과 게임판 ${COLS}열 ${ROWS}행. 드래그해서 합계 10을 만드세요. 키보드는 방향키로 옮기고 스페이스로 잡고 놓습니다.`);
     },
 
     handleViewportChange() {
-        if(this.isDesktopWide() !== this.desktopLayout) {
+        if(this.isDesktopWide() !== this.desktopLayout || this.isWideBoard() !== this.wideBoard) {
+            const wide = this.wideBoard;
             this.cancelDrag();
             this.configureBoardShape();
             // 하던 판을 그대로 눕히거나 세운다.
-            if(this.grid.length) { this.grid = transpose(this.grid); this.restStale = true; }
+            if(this.grid.length && wide !== this.wideBoard) { this.grid = transpose(this.grid); this.restStale = true; this.cursor = null; }
             if(this.tutorial) this.tutorial.sel = nearestTen(this.grid);
             this.updateBest();
         }
         this.layout();
         if(this.phase === "game") this.bake();
         if(this.phase === "result") this.showPile(false);
-        if(window.matchMedia('(orientation: landscape) and (pointer: coarse) and (max-height: 500px)').matches) this.pause();
+        if(this.isSidewaysPhone()) this.pause();
         this.wake();
     },
 
@@ -1199,6 +1269,16 @@ const Game = {
         Art.bakeTray($('tray'), { cols: COLS, rows: ROWS, pad: b.pad, cell: b.cell, dpr: this.dpr });
     },
 
+    // 구워 둔 그림을 모두 버리고 지금 화면을 다시 그린다.
+    repaint() {
+        Art.atlas = Art.rolls = Art.drops = null;
+        $('tray').dataset.baked = $('varieties').dataset.dpr = '';
+        this.restStale = true;
+        if(this.phase === "start") this.drawVarieties(); else this.bake();
+        if(this.phase === "result") this.showPile(false);
+        this.wake();
+    },
+
     showScreen(name) {
         document.body.dataset.screen = name === "pause" ? "game" : name;
         $('screen-start').hidden = name !== "start";
@@ -1236,11 +1316,12 @@ const Game = {
 
     /* ---------- 한 판 ---------- */
 
-    setMode(mode) {
+    setMode(mode, remember = true) {
         this.mode = ["daily", "rush"].includes(mode) ? mode : "classic";
         this.modeTime = this.mode === "rush" ? 60 : 120;
         if(!this.active) this.time = this.modeTime;
-        localStorage.setItem('apple_mode', this.mode);
+        if(remember) store.set('apple_mode', this.mode);
+        $('challenge-banner').hidden = this.challenge?.mode !== this.mode;
         for(const name of ["daily", "rush", "classic"]) $(`mode-${name}`).setAttribute('aria-pressed', String(this.mode === name));
         $('mode-picker').dataset.mode = this.mode;
         this.updateBest();
@@ -1260,26 +1341,26 @@ const Game = {
     // 오늘까지 이어진 연속 도전. 어제도 오늘도 안 했으면 0.
     getStreak() {
         let record = null;
-        try { record = JSON.parse(localStorage.getItem(STREAK_KEY)); } catch(error) { record = null; }
+        try { record = JSON.parse(store.get(STREAK_KEY)); } catch(error) { record = null; }
         if(!record?.day) return 0;
-        return record.day === this.day ? record.streak : nextStreak(record, this.day).streak - 1;
+        return wholeNumber(record.day === this.day ? record.streak : nextStreak(record, this.day).streak - 1);
     },
     keepStreak() {
         let record = null;
-        try { record = JSON.parse(localStorage.getItem(STREAK_KEY)); } catch(error) { record = null; }
-        localStorage.setItem(STREAK_KEY, JSON.stringify(nextStreak(record, this.day)));
+        try { record = JSON.parse(store.get(STREAK_KEY)); } catch(error) { record = null; }
+        store.set(STREAK_KEY, JSON.stringify(nextStreak(record, this.day)));
     },
     // 지난 날의 '오늘의 상자' 기록은 다시 볼 일이 없어 지운다.
     dropOldDays() {
-        for(const key of Object.keys(localStorage)) if(/^apple_.+_daily-/.test(key) && !key.endsWith(this.day)) localStorage.removeItem(key);
+        for(const key of store.keys()) if(/^apple_.+_daily-/.test(key) && !key.endsWith(this.day)) store.remove(key);
     },
 
     /* ---------- 품종 ---------- */
 
-    getGold() { return Number(localStorage.getItem(GOLD_KEY)) || 0; },
+    getGold() { return wholeNumber(store.get(GOLD_KEY)); },
 
     applyVariety() {
-        const at = VARIETIES.findIndex(({ id }) => id === localStorage.getItem(VARIETY_KEY));
+        const at = VARIETIES.findIndex(({ id }) => id === store.get(VARIETY_KEY));
         Art.use(VARIETIES[at > 0 && at < openVarieties(this.getGold()) ? at : 0]);
     },
 
@@ -1325,7 +1406,7 @@ const Game = {
         }
         if(VARIETIES[i] === Art.variety) return;
         Art.use(VARIETIES[i]);
-        localStorage.setItem(VARIETY_KEY, VARIETIES[i].id);
+        store.set(VARIETY_KEY, VARIETIES[i].id);
         this.updateVarieties();
         this.playSound("ready");
         this.haptic("ready");
@@ -1345,11 +1426,13 @@ const Game = {
         if(ONLINE_RANKING_ENABLED) this.commitNick();
         Pile.clear(); Fx.clear();
         if(fromStart) this.burstHero();
-        this.score = 0; this.cleared = 0; this.gold = 0; this.shakes = 0; this.hits = []; this.clearTime = 0; this.missed = null; this.recordShown = false; this.waves = []; this.hover = null; this.time = this.modeTime;
+        this.score = 0; this.cleared = 0; this.gold = 0; this.shakes = 0; this.hits = []; this.clearTime = 0; this.missed = null; this.recordShown = false; this.waves = []; this.hover = this.cursor = null; this.time = this.modeTime;
         this.combo = 0; this.maxCombo = 0; this.lastHitAt = 0; this.bigPops = 0; this.biggestPop = 0;
+        // 기록은 시작할 때의 날짜와 배치로 견주고 저장한다. 하다가 자정을 넘기거나 창 크기를 바꿔도 섞이지 않는다.
+        this.day = dayKey(); this.roundLayout = this.desktopLayout ? "desktop" : "mobile";
         this.scoreSaved = false; this.startingBest = this.getLocalBest(); this.startingClear = this.getLocalClear(); this.startingPace = this.getLocalPace();
         this.drag = this.ring = this.ringOut = null; this.grid = [];
-        this.day = dayKey(); this.opened = this.growing = null; this.freeze = null;
+        this.opened = this.growing = null; this.freeze = null;
         this.applyVariety();
         this.wipeRest();
         this.hideCombo();
@@ -1366,7 +1449,7 @@ const Game = {
         const now = performance.now();
         const intro = reducedMotion.matches ? 0 : INTRO_MS;
         this.dropIn(now + (fromStart && intro ? 60 : 0));
-        this.tutorial = localStorage.getItem(TUTORIAL_KEY) === "1" ? null : { sel: nearestTen(this.grid), at: now + intro };
+        this.tutorial = store.get(TUTORIAL_KEY) === "1" ? null : { sel: nearestTen(this.grid), at: now + intro };
         this.active = true;
         this.playStartedAt = Date.now();
         this.introEndsAt = this.lastActAt = now + intro;
@@ -1453,6 +1536,7 @@ const Game = {
         this.hideCombo();
         this.drag = this.ring = this.ringOut = this.tutorial = null; this.grid = [];
         this.day = dayKey();
+        this.leaveChallenge();
         this.applyVariety();
         this.wipeRest();
         this.drawVarieties();
@@ -1484,18 +1568,19 @@ const Game = {
         this.updateHud();
         Music.stop();
         const before = openVarieties(this.getGold()), grown = nextVariety(this.getGold());
-        if(this.gold) localStorage.setItem(GOLD_KEY, this.getGold() + this.gold);
+        if(this.gold) store.set(GOLD_KEY, this.getGold() + this.gold);
         const open = openVarieties(this.getGold());
         if(open > before) {
             // 새로 열린 품종은 다음 판에 바로 나온다.
             this.opened = VARIETIES[open - 1];
-            localStorage.setItem(VARIETY_KEY, this.opened.id);
+            store.set(VARIETY_KEY, this.opened.id);
         }
         // 결과 화면에서 다음 품종이 얼마나 찼는지 보여 준다. 이번 판에 모은 만큼 차오른다.
         this.growing = grown && { ...grown, to: open > before ? 1 : nextVariety(this.getGold()).ratio };
         if(this.mode === "daily") this.keepStreak();
+        if(this.challenge?.mode === this.mode) this.challengePlayed = true;
         const now = performance.now(), cell = this.board.cell;
-        this.hover = null;
+        this.hover = this.cursor = null;
         // 난좌를 뒤집은 것처럼 남은 사과가 쏟아진다. 바로 옆에 있던 10 하나만 잠깐 남겨 보여 준다.
         const miss = reason === "time" ? nearestTen(this.grid) : null;
         this.missed = miss && { sel: miss, until: now + 1250 };
@@ -1503,7 +1588,8 @@ const Game = {
         this.grid.forEach((row, r) => row.forEach((apple) => {
             const wait = kept.has(apple) ? 1250 : Math.random() * 150 + (ROWS - 1 - r) * 90 / ROWS;
             apple.picked = kept.has(apple);
-            apple.fall = { at: now + wait, vx: (Math.random() - 0.5) * cell * 5, vr: (Math.random() - 0.5) * 7 };
+            // 동작 줄이기를 켠 기기에서는 쏟지 않고 그대로 둔 채 결과로 넘어간다.
+            if(!reducedMotion.matches) apple.fall = { at: now + wait, vx: (Math.random() - 0.5) * cell * 5, vr: (Math.random() - 0.5) * 7 };
         }));
         this.wake();
         const previousBest = this.startingBest, best = this.getLocalBest(), clear = this.getLocalClear();
@@ -1511,9 +1597,9 @@ const Game = {
         const isNewBest = this.score > best || faster;
         if(isNewBest) {
             this.setLocalBest(Math.max(best, this.score));
-            localStorage.setItem(this.getRecordKey("pace"), packPace(paceOf(this.hits, this.modeTime)));
+            store.set(this.getRecordKey("pace"), packPace(paceOf(this.hits, this.modeTime)));
         }
-        if(faster) localStorage.setItem(this.getRecordKey("clear"), this.clearTime.toFixed(2));
+        if(faster) store.set(this.getRecordKey("clear"), this.clearTime.toFixed(2));
         this.playSound(reason === "clear" ? "clear" : "end");
         this.haptic("end");
         $('time-up-text').textContent = { time: "시간 끝!", clear: "모두 땄어요!", stuck: "여기까지!" }[reason];
@@ -1540,6 +1626,8 @@ const Game = {
         $('res-gold').textContent = `${this.gold}개`;
         document.getElementById('retry-button').innerText = `${this.modeTime}초 다시 하기`;
         if(this.mode === "daily") $('retry-button').textContent = "오늘의 상자 다시 하기";
+        if(challenge) $('retry-button').textContent = "같은 판 다시 하기";
+        $('share-button').hidden = !this.score;
         const growing = this.growing, seed = $('res-unlock').firstElementChild;
         $('res-unlock').hidden = !growing;
         if(growing) $('res-unlock').lastElementChild.textContent = this.opened ? `새 품종 ${this.opened.name}가 열렸어요` : `${VARIETIES[growing.index].name}까지 황금 사과 ${nextVariety(this.getGold()).left}개`;
@@ -1576,7 +1664,9 @@ const Game = {
         // 막판에 두드리던 손가락이 '다시 하기'를 잘못 누르지 않게 잠깐 잠근다.
         setTimeout(() => {
             screen.classList.remove('locked');
-            if(this.phase === "result") $('retry-button').focus({ preventScroll: true });
+            if(this.phase !== "result") return;
+            $('retry-button').focus({ preventScroll: true });
+            this.setSaveState(`${$('res-title').textContent} ${this.score}개. ${message.textContent}`);
         }, RESULT_LOCK_MS);
     },
 
@@ -1615,7 +1705,7 @@ const Game = {
     buildBoard(seed) {
         this.seed = seed >>> 0;
         const { cells } = createBox(this.seed);
-        this.grid = (this.desktopLayout ? cells : transpose(cells)).map((row) => row.map((cell) => this.makeApple(cell)));
+        this.grid = (this.wideBoard ? cells : transpose(cells)).map((row) => row.map((cell) => this.makeApple(cell)));
         this.restStale = true;
     },
     activeCount() { return this.grid.flat().filter((apple) => !apple.removed).length; },
@@ -1664,7 +1754,9 @@ const Game = {
     // 한동안 못 찾으면 가까운 10이 한 번 들썩인다.
     hint() {
         this.lastActAt = performance.now();
-        this.findTenSelection()?.items.forEach(({ r, c }) => { this.grid[r][c].vz += 11; this.grid[r][c].vr += (Math.random() < 0.5 ? -1 : 1) * 3; });
+        const ten = this.findTenSelection();
+        if(ten && reducedMotion.matches) this.ringOut = { rect: this.rangeRect(ten), tone: 'plain', age: -0.8 };
+        else ten?.items.forEach(({ r, c }) => { this.grid[r][c].vz += 11; this.grid[r][c].vr += (Math.random() < 0.5 ? -1 : 1) * 3; });
         this.wake();
     },
 
@@ -1727,7 +1819,7 @@ const Game = {
                 this.addWave(b.x + b.w / 2, b.y + b.h / 2, 1.2);
                 this.playSound("mile");
             }
-            if(this.tutorial) { this.tutorial = null; localStorage.setItem(TUTORIAL_KEY, "1"); }
+            if(this.tutorial) { this.tutorial = null; store.set(TUTORIAL_KEY, "1"); }
             this.showCombo();
             this.playSound("hit", { points, combo: this.combo });
             this.haptic(bigPop ? "big" : "hit");
@@ -1743,7 +1835,7 @@ const Game = {
             // 사과 하나만 톡 누른 것은 실패로 치지 않는다.
             this.combo = 0; this.lastHitAt = 0;
             this.hideCombo();
-            sel.items.forEach(({ r, c }) => { this.grid[r][c].vr += (Math.random() < 0.5 ? -1 : 1) * 7; this.grid[r][c].vx += (Math.random() - 0.5) * this.board.cell * 5; });
+            if(!reducedMotion.matches) sel.items.forEach(({ r, c }) => { this.grid[r][c].vr += (Math.random() < 0.5 ? -1 : 1) * 7; this.grid[r][c].vx += (Math.random() - 0.5) * this.board.cell * 5; });
             this.ringOut = { rect, tone: 'miss', sum: sel.sum, corner, age: 0 };
             this.haptic("miss");
             this.playSound("miss");
@@ -1839,7 +1931,14 @@ const Game = {
         this.frameId = requestAnimationFrame((t) => this.frame(t));
     },
 
+    // 그리다가 오류가 나도 다음 wake()에서 다시 시작할 수 있게 한다.
     frame(t) {
+        let busy = false;
+        try { busy = this.paint(t); }
+        finally { this.frameId = busy ? requestAnimationFrame((next) => this.frame(next)) : 0; }
+    },
+
+    paint(t) {
         const now = performance.now();
         const raw = (t - this.lastFrame) / 1000, frozen = this.freeze && now >= this.freeze.from && now < this.freeze.to, dt = frozen ? 0.0004 : clamp(raw, 0.001, 0.034);
         this.lastFrame = t;
@@ -1854,7 +1953,7 @@ const Game = {
             busy = Pile.active || busy;
         }
         if(Fx.active) { Fx.step(dt); Fx.draw(x); busy = true; }
-        this.frameId = busy ? requestAnimationFrame((next) => this.frame(next)) : 0;
+        return busy;
     },
 
     heroBox() {
@@ -1871,6 +1970,8 @@ const Game = {
 
     drawHero(x, dt, raw) {
         const h = this.hero, box = this.heroBox();
+        // 아주 낮은 화면에서는 사과가 들어갈 자리가 없다.
+        if(box.size * this.dpr < 2) return false;
         const spring = (value, speed, target, k, c) => { const v = speed + (-k * (value - target) - c * speed) * dt; return [value + v * dt, v]; };
         if(!h.drag) {
             const far = Math.abs(h.yaw - h.tyaw) > 1.2;
@@ -1909,6 +2010,7 @@ const Game = {
         const gl = Art.renderer();
         if(reducedMotion.matches || !gl) return;
         const box = this.heroBox(), res = 640;
+        if(box.size < 2) return;
         const copy = Art.canvas(res, res);
         copy.getContext('2d').drawImage(gl.drawApple({ width: res, height: res, scale: 0.80, y: -0.06, pitch: 0.31, dew: 1, ...Art.paint() }), 0, 0);
         const unit = box.size * 0.42;
@@ -1988,7 +2090,7 @@ const Game = {
                 const hop = Math.max(-0.35, a.z);
                 scale *= 1 + a.lift * 0.09 + hop * 0.16;
                 let rot = a.rot + turn;
-                if(a.picked && exact) { rot += Math.sin(now * 0.05 + r * 2.1 + c * 1.3) * 0.045; busy = true; }
+                if(a.picked && exact && !reducedMotion.matches) { rot += Math.sin(now * 0.05 + r * 2.1 + c * 1.3) * 0.045; busy = true; }
                 movers.push({ a, x: p.x + a.x, y: p.y + a.y, scale, rot, alpha, hop, want });
             }
         }
@@ -2012,6 +2114,10 @@ const Game = {
             Art.drawCell(x, a, cx, cy, scale, rot, this.dpr);
         }
         x.globalAlpha = 1;
+        if(this.cursor && !this.drag) {
+            const { r, c } = this.cursor;
+            this.drawRing(x, this.rangeRect({ r1: r, c1: c, r2: r, c2: c }), 'over', 1, true);
+        }
 
         if(this.drag) {
             const to = this.rangeRect(this.drag.sel), ease = 1 - Math.exp(-dt * 42);
@@ -2026,7 +2132,7 @@ const Game = {
         } else if(this.ringOut) {
             const o = this.ringOut, life = o.tone === 'miss' ? 0.34 : 0.16;
             o.age += dt;
-            const fade = 1 - o.age / life;
+            const fade = Math.min(1, 1 - o.age / life);
             if(fade <= 0) this.ringOut = null;
             else {
                 const grow = o.tone === 'exact' ? (1 - fade) * cell * 0.22 : 0;
@@ -2144,6 +2250,11 @@ const Game = {
         if(!AudioContext) return Promise.resolve(false);
         if(!this.audioCtx) {
             this.audioCtx = new AudioContext();
+            // 전화나 화면 잠금으로 끊겼다가 돌아오면 소리도 돌아온다.
+            this.audioCtx.addEventListener('statechange', () => {
+                this.audioEnabled = this.soundOn && this.audioCtx.state === "running";
+                this.updateMusic();
+            });
             this.audioMaster = this.audioCtx.createGain();
             this.audioMaster.gain.value = 0.9;
             this.audioMaster.connect(this.audioCtx.destination);
@@ -2158,9 +2269,8 @@ const Game = {
                 return bus;
             });
         }
-        const resume = this.audioCtx.state === "suspended"
-            ? this.audioCtx.resume()
-            : Promise.resolve();
+        // iOS에는 suspended 말고 interrupted 상태도 있다.
+        const resume = ["running", "closed"].includes(this.audioCtx.state) ? Promise.resolve() : this.audioCtx.resume();
         return resume.then(() => {
             this.audioEnabled = this.soundOn && this.audioCtx.state === "running";
             if(this.audioMaster) {
@@ -2177,7 +2287,7 @@ const Game = {
     async toggleSound() {
         this.soundOn = !this.soundOn;
         this.audioEnabled = this.soundOn;
-        localStorage.setItem('apple_sound', this.soundOn ? "on" : "off");
+        store.set('apple_sound', this.soundOn ? "on" : "off");
         this.updateSoundControl();
         if(this.soundOn) {
             const ready = await this.primeAudio();
@@ -2191,7 +2301,7 @@ const Game = {
 
     toggleMusic() {
         this.musicOn = !this.musicOn;
-        localStorage.setItem('apple_music', this.musicOn ? "on" : "off");
+        store.set('apple_music', this.musicOn ? "on" : "off");
         this.updateSoundControl();
         this.updateMusic();
     },
@@ -2296,7 +2406,7 @@ const Game = {
     /* ---------- 기록과 도전장 ---------- */
 
     getLayoutKey() {
-        return this.desktopLayout ? "desktop" : "mobile";
+        return this.phase !== "start" && this.roundLayout || (this.desktopLayout ? "desktop" : "mobile");
     },
 
     getRankKey(mode = this.mode) {
@@ -2328,19 +2438,22 @@ const Game = {
     },
 
     getLocalBest(mode = this.mode) {
-        return Number(localStorage.getItem(this.getBestKey(mode)) || 0);
+        return wholeNumber(store.get(this.getBestKey(mode)), BOX_SIZE);
     },
 
     setLocalBest(score, mode = this.mode) {
-        localStorage.setItem(this.getBestKey(mode), score);
+        store.set(this.getBestKey(mode), score);
     },
 
     getRecordKey(kind, mode = this.mode) {
         // 오늘의 상자는 날마다 다른 판이라 기록도 날짜별로 둔다.
         return `apple_${kind}_v${SCORE_VERSION}_${this.getLayoutKey()}_${mode === "daily" ? `daily-${this.day}` : mode}`;
     },
-    getLocalClear() { return Number(localStorage.getItem(this.getRecordKey("clear"))) || 0; },
-    getLocalPace() { return unpackPace(localStorage.getItem(this.getRecordKey("pace"))); },
+    getLocalClear() {
+        const time = Number(store.get(this.getRecordKey("clear")));
+        return time > 0 && time <= DEFAULT_TIME ? time : 0;
+    },
+    getLocalPace() { return unpackPace(store.get(this.getRecordKey("pace"))); },
 
     getSaveCooldownKey(mode = this.mode) {
         return `apple_last_save_v${SCORE_VERSION}_${this.getLayoutKey()}_${mode}`;
@@ -2353,7 +2466,7 @@ const Game = {
         const elapsed = Date.now() - this.playStartedAt;
         const minElapsed = this.clearTime ? 45000 : Math.max(45000, this.modeTime * 1000 - 2500);
         if(!this.playStartedAt || elapsed < minElapsed) return "TOO_FAST";
-        const lastSave = Number(localStorage.getItem(this.getSaveCooldownKey()) || 0);
+        const lastSave = Number(store.get(this.getSaveCooldownKey()) || 0);
         if(Date.now() - lastSave < SAVE_COOLDOWN_MS) return "COOLDOWN";
         return "OK";
     },
@@ -2378,11 +2491,17 @@ const Game = {
         // 새 사과가 계속 들어오던 예전 판의 도전장은 견줄 수 없어 넘긴다.
         if(score < 1 || score > MAX_RANK_SCORE || !/^[0-9a-z]{1,7}$/.test(box)) return;
         const nick = this.cleanNick(params.get('nick') || "");
-        this.challenge = { mode, score, seed: Number.parseInt(box, 36) >>> 0, pace: unpackPace(params.get('pace')), name: nick && nick !== DEFAULT_NICK ? `${nick}님` : "친구" };
-        this.setMode(mode);
-        const banner = $('challenge-banner');
-        banner.textContent = `${this.challenge.name}${nick && nick !== DEFAULT_NICK ? '이' : '가'} ${score}개 딴 바로 그 판이에요`;
-        banner.hidden = false;
+        this.challenge = { mode, score, seed: Number.parseInt(box, 36) >>> 0, pace: unpackPace(params.get('pace'), score), name: nick && nick !== DEFAULT_NICK ? `${nick}님` : "친구" };
+        this.setMode(mode, false);
+        $('challenge-banner').textContent = `${this.challenge.name}${nick && nick !== DEFAULT_NICK ? '이' : '가'} ${score}개 딴 바로 그 판이에요`;
+    },
+
+    // 도전장 판을 한 번 끝내고 처음으로 돌아오면 다시 새 상자로 한다.
+    leaveChallenge() {
+        if(!this.challenge || !this.challengePlayed) return;
+        this.challenge = null; this.challengePlayed = false;
+        window.history.replaceState(null, '', window.location.pathname);
+        this.setMode(store.get('apple_mode') || "classic");
     },
 
     share() {
@@ -2437,7 +2556,7 @@ const Game = {
             layout: this.getLayoutKey(),
             updatedAt: firebase.database.ServerValue.TIMESTAMP,
         };
-        localStorage.setItem(this.getSaveCooldownKey(), Date.now());
+        store.set(this.getSaveCooldownKey(), Date.now());
         this.setSaveState("온라인 랭킹 저장 중...", "saving");
         db.ref(`ranks/${this.getRankKey()}`).transaction((current) => {
             if(current && Number(current.score) >= payload.score) return;
@@ -2472,7 +2591,7 @@ const Game = {
         this.nick = this.cleanNick(nickInput.value) || DEFAULT_NICK;
         this.playerKey = this.getPlayerKey(this.nick);
         nickInput.value = this.nick === DEFAULT_NICK ? "" : this.nick;
-        localStorage.setItem('apple_nick', this.nick);
+        store.set('apple_nick', this.nick);
     },
 
     setNickHelp(message) { $('nick-help').textContent = message; },

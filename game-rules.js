@@ -251,6 +251,12 @@
     // 황금 사과를 모으면 열리는 품종. 점수에는 영향이 없다.
     const VARIETY_NEEDS = Object.freeze([0, 10, 30, 60]);
 
+    // 기기에 저장해 둔 값은 깨져 있을 수 있다. 0부터 max까지의 정수가 아니면 0으로 본다.
+    function wholeNumber(value, max = Number.MAX_SAFE_INTEGER) {
+        const number = Number(value);
+        return Number.isInteger(number) && number > 0 && number <= max ? number : 0;
+    }
+
     function openVarieties(gold) {
         return VARIETY_NEEDS.filter((need) => need <= (Number(gold) || 0)).length;
     }
@@ -313,9 +319,11 @@
         return pace.map((score) => Math.min(1295, score).toString(36).padStart(2, '0')).join('');
     }
 
-    function unpackPace(text) {
+    // 점수는 줄어들 수 없고 최종 점수를 넘을 수도 없다. 그렇지 않으면 믿지 않는다.
+    function unpackPace(text, most = BOX_SIZE) {
         if(!/^([0-9a-z]{2}){1,24}$/.test(text || '')) return null;
-        return text.match(/../g).map((pair) => Number.parseInt(pair, 36));
+        const pace = text.match(/../g).map((pair) => Number.parseInt(pair, 36));
+        return pace.every((score, i) => score <= most && score >= (pace[i - 1] || 0)) ? pace : null;
     }
 
     // 점수 아래 한 줄. 최고 기록(또는 친구 기록)과 지금 이 순간을 견준다.
@@ -337,7 +345,7 @@
         }
         if(score <= 0) return "이번엔 하나도 못 땄어요";
         if(challenge && score > challenge.score) return `${challenge.name} 기록을 ${score - challenge.score}점 넘었어요`;
-        if(challenge && score === challenge.score) return `${challenge.name}과 똑같은 점수예요`;
+        if(challenge && score === challenge.score) return `${challenge.name}${challenge.name.endsWith('님') ? '과' : '와'} 똑같은 점수예요`;
         if(!best && !challenge) return "첫 기록이에요";
         if(best && score > best) return `새 기록이에요. ${score - best}점 더 땄어요`;
         if(score === best) return "최고 기록과 같아요";
@@ -379,6 +387,7 @@
         paceAt,
         packPace,
         unpackPace,
+        wholeNumber,
         goalText,
         BOX_SIZE,
         VARIETY_NEEDS,

@@ -23,6 +23,7 @@ const {
     paceAt,
     packPace,
     unpackPace,
+    wholeNumber,
     goalText,
     BOX_SIZE,
     VARIETY_NEEDS,
@@ -167,6 +168,9 @@ test('최고 기록과 같은 시점의 점수를 비교한다', () => {
     assert.equal(paceAt(null, 5), null);
     assert.deepEqual(unpackPace(packPace(pace)), pace);
     assert.equal(unpackPace('zz<'), null);
+    assert.equal(unpackPace('zzzz'), null, '한 상자보다 많은 점수는 믿지 않는다');
+    assert.equal(unpackPace(packPace([5, 3])), null, '줄어드는 점수는 믿지 않는다');
+    assert.equal(unpackPace(packPace([5, 30]), 20), null, '최종 점수를 넘는 중간 점수는 믿지 않는다');
     assert.equal(goalText({ score: 3, target: 0 }), '내 점수');
     assert.equal(goalText({ score: 3, target: 20, pace, elapsed: 2 }), '최고 20');
     assert.equal(goalText({ score: 13, target: 20, pace, elapsed: 10 }), '최고보다 +3');
@@ -228,6 +232,8 @@ test('결과 문구는 기록과 도전장에 맞춰 달라진다', () => {
     assert.match(resultMessage({ score: 17, best: 20 }), /3점 남았어요/);
     assert.match(resultMessage({ score: 31, best: 40, challenge: { name: '친구', score: 30 } }), /친구 기록을 1점 넘었어요/);
     assert.match(resultMessage({ score: 21, best: 20, challenge: { name: '친구', score: 30 } }), /새 기록/);
+    assert.match(resultMessage({ score: 30, best: 40, challenge: { name: '친구', score: 30 } }), /^친구와 똑같은/);
+    assert.match(resultMessage({ score: 30, best: 40, challenge: { name: '사과님', score: 30 } }), /^사과님과 똑같은/);
     assert.match(resultMessage({ score: 21, best: 0, challenge: { name: '친구', score: 30 } }), /친구 기록까지 9점 남았어요/);
 });
 
@@ -277,4 +283,16 @@ test('결과 화면에서 같은 모드 재도전과 모드 변경을 모두 제
     assert.match(index, /onclick="Game\.showLobby\(\)">모드 바꾸기<\/button>/);
     assert.match(index, /document\.getElementById\('retry-button'\)\.innerText = `\$\{this\.modeTime\}초 다시 하기`/);
     assert.match(index, /showLobby\(\) \{/);
+});
+
+test('깨진 저장값은 0으로 읽는다', () => {
+    for(const value of ['abc', '', null, undefined, '-5', 'Infinity', '1.5', '171']) assert.equal(wholeNumber(value, BOX_SIZE), 0, String(value));
+    assert.equal(wholeNumber('170', BOX_SIZE), 170);
+    assert.equal(wholeNumber('4321'), 4321);
+});
+
+test('저장소는 store를 거쳐서만 쓴다', () => {
+    const index = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+    const outside = index.replace(/const store = \{[\s\S]*?\n\};/, '');
+    assert.doesNotMatch(outside, /localStorage/);
 });
