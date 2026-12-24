@@ -15,6 +15,16 @@ const {
     dragCell,
     selectRange,
     findTen,
+    nearestTen,
+    createBox,
+    transpose,
+    shakeBox,
+    paceOf,
+    paceAt,
+    packPace,
+    unpackPace,
+    goalText,
+    BOX_SIZE,
     resultMessage,
     goldCount,
     isFever,
@@ -33,13 +43,15 @@ test('잘못된 사과 개수는 점수에 반영하지 않는다', () => {
     assert.equal(scoreForApples(Number.NaN), 0);
 });
 
-test('반응형 대형 사과 게임판은 점수 버전 8을 사용한다', () => {
-    assert.equal(SCORE_VERSION, 8);
+test('다시 채우지 않는 170개 상자는 점수 버전 9를 사용한다', () => {
+    assert.equal(SCORE_VERSION, 9);
 });
 
-test('모바일과 데스크톱은 화면에 맞는 보드 밀도를 사용한다', () => {
-    assert.deepEqual(MOBILE_BOARD, { rows: 12, cols: 6 });
-    assert.deepEqual(DESKTOP_BOARD, { rows: 7, cols: 14 });
+test('모바일과 데스크톱은 방향만 다른 같은 170개 상자를 사용한다', () => {
+    assert.deepEqual(MOBILE_BOARD, { rows: 17, cols: 10 });
+    assert.deepEqual(DESKTOP_BOARD, { rows: 10, cols: 17 });
+    assert.equal(MOBILE_BOARD.rows * MOBILE_BOARD.cols, BOX_SIZE);
+    assert.equal(DESKTOP_BOARD.rows * DESKTOP_BOARD.cols, BOX_SIZE);
     assert.equal(boardForLayout('mobile'), MOBILE_BOARD);
     assert.equal(boardForLayout('desktop'), DESKTOP_BOARD);
     assert.equal(boardForLayout('unknown'), MOBILE_BOARD);
@@ -91,6 +103,77 @@ test('합이 10인 묶음을 찾고 없으면 알려준다', () => {
     assert.equal(findTen(gridOf([[0, 0], [0, 0]])), null);
 });
 
+test('어떤 판이든 처음부터 끝까지 모두 딸 수 있다', () => {
+    for(let seed = 1; seed <= 60; seed++) {
+        const box = createBox(seed);
+        const grid = box.cells.map((row) => row.map((cell) => ({ ...cell, removed: false })));
+        assert.equal(grid.flat().length, BOX_SIZE);
+        assert.ok(grid.flat().every((cell) => cell.val >= 1 && cell.val <= 9), `seed ${seed}`);
+        assert.equal(grid.flat().filter((cell) => cell.gold).length, 5);
+        for(const [r1, c1, r2, c2] of box.steps) {
+            const pick = selectRange(grid, { r: r1, c: c1 }, { r: r2, c: c2 });
+            assert.equal(pick.sum, 10, `seed ${seed}`);
+            pick.items.forEach(({ r, c }) => { grid[r][c].removed = true; });
+        }
+        assert.ok(grid.flat().every((cell) => cell.removed), `seed ${seed}`);
+    }
+});
+
+test('같은 씨앗은 같은 판을 만들고 세워도 같은 묶음이 나온다', () => {
+    assert.deepEqual(createBox(2024), createBox(2024));
+    assert.notDeepEqual(createBox(2024).cells, createBox(2025).cells);
+    const box = createBox(7), tall = transpose(box.cells);
+    assert.equal(tall.length, MOBILE_BOARD.rows);
+    assert.equal(tall[0].length, MOBILE_BOARD.cols);
+    const [r1, c1, r2, c2] = box.steps[0];
+    assert.equal(selectRange(tall, { r: c1, c: r1 }, { r: c2, c: r2 }).sum, 10);
+    assert.deepEqual(transpose(tall), box.cells);
+});
+
+test('가장 가까운 10을 찾는다', () => {
+    const near = nearestTen(gridOf([[1, 9, 5], [4, 8, 0], [6, 8, 5]]));
+    assert.equal(near.sum, 10);
+    assert.equal(near.items.length, 2);
+    assert.equal((near.r2 - near.r1 + 1) * (near.c2 - near.c1 + 1), 2);
+    assert.equal(nearestTen(gridOf([[9, 9], [9, 9]])), null);
+});
+
+test('막힌 상자를 흔들면 다시 10을 만들 수 있고, 만들 수 없으면 알려준다', () => {
+    const cells = [{ r: 0, c: 0 }, { r: 0, c: 9 }, { r: 16, c: 0 }, { r: 8, c: 4 }, { r: 8, c: 5 }];
+    for(const values of [[9, 9, 9, 9, 1], [8, 7, 6, 5, 2], [4, 4, 9, 9, 2]]) {
+        const spots = shakeBox(values, cells, MOBILE_BOARD);
+        assert.equal(new Set(spots.map(({ r, c }) => `${r},${c}`)).size, values.length);
+        const grid = Array.from({ length: 17 }, () => new Array(10).fill(null));
+        spots.forEach(({ r, c }, i) => { grid[r][c] = { val: values[i], removed: false }; });
+        assert.equal(findTen(grid).sum, 10);
+    }
+    assert.equal(shakeBox([9, 9, 2], cells.slice(0, 3), MOBILE_BOARD), null);
+});
+
+test('최고 기록과 같은 시점의 점수를 비교한다', () => {
+    const pace = paceOf([{ at: 2, score: 4 }, { at: 9, score: 10 }, { at: 19, score: 20 }], 20);
+    assert.deepEqual(pace, [4, 10, 10, 20]);
+    assert.equal(paceAt(pace, 0), 0);
+    assert.equal(paceAt(pace, 5), 4);
+    assert.equal(paceAt(pace, 17.5), 15);
+    assert.equal(paceAt(pace, 99), 20);
+    assert.equal(paceAt(null, 5), null);
+    assert.deepEqual(unpackPace(packPace(pace)), pace);
+    assert.equal(unpackPace('zz<'), null);
+    assert.equal(goalText({ score: 3, target: 0 }), '내 점수');
+    assert.equal(goalText({ score: 3, target: 20, pace, elapsed: 2 }), '최고 20');
+    assert.equal(goalText({ score: 13, target: 20, pace, elapsed: 10 }), '최고보다 +3');
+    assert.equal(goalText({ score: 7, target: 20, pace, elapsed: 10 }), '최고보다 −3');
+    assert.equal(goalText({ score: 15, target: 20, pace, elapsed: 50, left: 10 }), '최고까지 5');
+    assert.equal(goalText({ score: 21, target: 20 }), '새 기록');
+    assert.equal(goalText({ score: 21, target: 20, name: '목표' }), '목표 넘음');
+});
+
+test('모두 따면 걸린 시간을 알려 준다', () => {
+    assert.equal(resultMessage({ score: 170, best: 100, clearTime: 97.34 }), '97.3초 만에 모두 땄어요');
+    assert.equal(resultMessage({ score: 170, best: 170, clearTime: 90, bestClear: 97.5 }), '90.0초 만에 모두 땄어요. 7.5초 빨라졌어요');
+});
+
 test('결과 문구는 기록과 도전장에 맞춰 달라진다', () => {
     assert.match(resultMessage({ score: 0, best: 20 }), /못 땄어요/);
     assert.match(resultMessage({ score: 12, best: 0 }), /첫 기록/);
@@ -102,8 +185,8 @@ test('결과 문구는 기록과 도전장에 맞춰 달라진다', () => {
 });
 
 test('황금 사과는 판 크기에 맞춰 섞이고 점수는 그대로 1점이다', () => {
-    assert.equal(goldCount(MOBILE_BOARD.rows, MOBILE_BOARD.cols), 2);
-    assert.equal(goldCount(DESKTOP_BOARD.rows, DESKTOP_BOARD.cols), 3);
+    assert.equal(goldCount(MOBILE_BOARD.rows, MOBILE_BOARD.cols), 5);
+    assert.equal(goldCount(DESKTOP_BOARD.rows, DESKTOP_BOARD.cols), 5);
     assert.equal(goldCount(1, 1), 1);
     const index = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
     assert.match(index, /const points = scoreForApples\(sel\.items\.length\);/);

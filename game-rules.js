@@ -1,12 +1,15 @@
 (function(root) {
-    const SCORE_VERSION = 8;
+    const SCORE_VERSION = 9;
     const COMBO_WINDOW_MS = 2800;
     const BIG_POP_MIN_APPLES = 3;
     const DRAG_SLACK = 0.2;
     const FEVER_COMBO = 5;
     const GOLD_PER_CELLS = 36;
-    const MOBILE_BOARD = Object.freeze({ rows: 12, cols: 6 });
-    const DESKTOP_BOARD = Object.freeze({ rows: 7, cols: 14 });
+    const PACE_STEP = 5;
+    // 어느 기기에서나 같은 상자 한 개, 사과 170개. 휴대폰은 세워서 쓴다.
+    const DESKTOP_BOARD = Object.freeze({ rows: 10, cols: 17 });
+    const MOBILE_BOARD = Object.freeze({ rows: 17, cols: 10 });
+    const BOX_SIZE = 170;
 
     function scoreForApples(count) {
         if(!Number.isFinite(count) || count <= 0) return 0;
@@ -80,8 +83,215 @@
         return null;
     }
 
+    // 합이 10인 묶음 가운데 가장 좁은 것. 힌트와 '놓친 10'에 쓴다.
+    function nearestTen(grid) {
+        const rows = grid.length, cols = grid[0]?.length || 0;
+        let best = null, size = Infinity;
+        for(let r1 = 0; r1 < rows; r1++) {
+            for(let c1 = 0; c1 < cols; c1++) {
+                const columns = new Array(cols).fill(0);
+                for(let r2 = r1; r2 < rows && r2 - r1 + 1 < size; r2++) {
+                    let sum = 0;
+                    for(let c2 = c1; c2 < cols; c2++) {
+                        const apple = grid[r2][c2];
+                        if(apple && !apple.removed) columns[c2] += apple.val;
+                        sum += columns[c2];
+                        const area = (r2 - r1 + 1) * (c2 - c1 + 1);
+                        if(sum === 10 && area < size) { size = area; best = [r1, c1, r2, c2]; }
+                    }
+                }
+            }
+        }
+        return best && selectRange(grid, { r: best[0], c: best[1] }, { r: best[2], c: best[3] });
+    }
+
+    // 같은 씨앗이면 언제나 같은 순서로 나오는 난수
+    function seededRandom(seed) {
+        let state = seed >>> 0;
+        return () => {
+            state = (state + 0x6D2B79F5) >>> 0;
+            let t = state;
+            t = Math.imul(t ^ (t >>> 15), t | 1);
+            t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+    }
+
+    function pickSplit(count, random) {
+        const cuts = new Set([0, 10]);
+        while(cuts.size < count + 1) cuts.add(1 + Math.floor(random() * 9));
+        const points = [...cuts].sort((a, b) => a - b);
+        return points.slice(1).map((point, i) => point - points[i]);
+    }
+
+    // 빈 상자에 실제로 딸 수 있는 순서대로 숫자를 적는다. 그래서 어떤 판이든 170개를 모두 딸 수 있다.
+    // 상자가 비어 갈수록 멀리 떨어진 묶음을 골라 뒤로 갈수록 찾기 어려워진다.
+    function createBox(seed) {
+        const { rows, cols } = DESKTOP_BOARD, random = seededRandom(seed), wide = cols + 1;
+        const values = new Array(rows * cols).fill(0), left = new Array(rows * cols).fill(1);
+        const steps = [];
+        let remain = rows * cols;
+        while(remain) {
+            const sums = new Array((rows + 1) * wide).fill(0), open = [];
+            for(let r = 0; r < rows; r++) {
+                for(let c = 0; c < cols; c++) {
+                    const i = r * cols + c;
+                    if(left[i]) open.push(i);
+                    sums[(r + 1) * wide + c + 1] = left[i] + sums[r * wide + c + 1] + sums[(r + 1) * wide + c] - sums[r * wide + c];
+                }
+            }
+            const count = (r1, c1, r2, c2) => sums[(r2 + 1) * wide + c2 + 1] - sums[r1 * wide + c2 + 1] - sums[(r2 + 1) * wide + c1] + sums[r1 * wide + c1];
+            const dice = random();
+            let size = dice < 0.78 ? 2 : dice < 0.94 ? 3 : 4;
+            if(remain <= 3) size = remain;
+            else if(remain - size === 1) size = size === 3 ? 2 : 3;
+            let rect = null;
+            for(let attempt = 0; attempt < 12 && !rect; attempt++) {
+                const seedCell = open[Math.floor(random() * open.length)], r0 = Math.floor(seedCell / cols), c0 = seedCell % cols, options = [];
+                for(let r1 = r0; r1 >= 0; r1--) {
+                    if(count(r1, c0, r0, c0) > size) break;
+                    for(let r2 = r0; r2 < rows; r2++) {
+                        if(count(r1, c0, r2, c0) > size) break;
+                        for(let c1 = c0; c1 >= 0; c1--) {
+                            if(count(r1, c1, r2, c0) > size) break;
+                            for(let c2 = c0; c2 < cols; c2++) {
+                                const apples = count(r1, c1, r2, c2);
+                                if(apples > size) break;
+                                if(apples === size) options.push([(r2 - r1 + 1) * (c2 - c1 + 1), r1, c1, r2, c2]);
+                            }
+                        }
+                    }
+                }
+                if(!options.length) continue;
+                options.sort((a, b) => a[0] - b[0]);
+                const far = Math.min(1, (1 - remain / BOX_SIZE) * (0.7 + random() * 0.9));
+                rect = options[Math.floor(far * (options.length - 1))];
+            }
+            if(!rect) {
+                // 원하는 개수가 안 나오면 가장 가까운 두 개. 그 사이에는 다른 사과가 있을 수 없다.
+                let nearest = Infinity;
+                for(const a of open) for(const b of open) {
+                    if(a >= b) continue;
+                    const c1 = Math.min(a % cols, b % cols), c2 = Math.max(a % cols, b % cols), r1 = Math.floor(a / cols), r2 = Math.floor(b / cols);
+                    const area = (r2 - r1 + 1) * (c2 - c1 + 1);
+                    if(area < nearest) { nearest = area; rect = [area, r1, c1, r2, c2]; }
+                }
+            }
+            const group = open.filter((i) => {
+                const r = Math.floor(i / cols), c = i % cols;
+                return r >= rect[1] && r <= rect[3] && c >= rect[2] && c <= rect[4];
+            });
+            // 바로 옆과 우연히 10이 되는 숫자는 되도록 피한다.
+            let split = null, luck = Infinity;
+            for(let attempt = 0; attempt < 12; attempt++) {
+                const next = pickSplit(group.length, random);
+                let easy = random() * 0.5;
+                group.forEach((i, k) => {
+                    const r = Math.floor(i / cols), c = i % cols;
+                    if(c > 0 && values[i - 1] + next[k] === 10) easy++;
+                    if(c < cols - 1 && values[i + 1] + next[k] === 10) easy++;
+                    if(r > 0 && values[i - cols] + next[k] === 10) easy++;
+                    if(r < rows - 1 && values[i + cols] + next[k] === 10) easy++;
+                });
+                if(easy < luck) { luck = easy; split = next; }
+            }
+            group.forEach((i, k) => { values[i] = split[k]; left[i] = 0; });
+            remain -= group.length;
+            steps.push(rect.slice(1));
+        }
+        const gold = new Set();
+        while(gold.size < goldCount(rows, cols)) gold.add(Math.floor(random() * BOX_SIZE));
+        return {
+            steps,
+            cells: Array.from({ length: rows }, (_, r) => Array.from({ length: cols }, (_, c) => ({ val: values[r * cols + c], gold: gold.has(r * cols + c) }))),
+        };
+    }
+
+    // 행과 열을 바꾼다. 휴대폰을 세워도, 창 크기를 바꿔도 같은 판이다.
+    function transpose(grid) {
+        return grid[0].map((_, c) => grid.map((row) => row[c]));
+    }
+
+    // 남은 숫자 가운데 합이 10이 되는 조합 하나의 번호. 없으면 null.
+    function subsetOfTen(values) {
+        const reach = new Array(11).fill(null);
+        reach[0] = [];
+        values.forEach((value, i) => {
+            for(let sum = 10; sum >= value; sum--) if(!reach[sum] && reach[sum - value]) reach[sum] = [...reach[sum - value], i];
+        });
+        return reach[10];
+    }
+
+    // 막힌 상자를 흔든다. 남은 숫자의 새 자리를 돌려주고, 어떻게 놓아도 10이 안 되면 null.
+    // 돌려주는 값: 숫자 번호마다 새 칸 { r, c }
+    function shakeBox(values, cells, board, random = Math.random) {
+        const ten = subsetOfTen(values);
+        if(!ten) return null;
+        const place = (spots) => {
+            const grid = Array.from({ length: board.rows }, () => new Array(board.cols).fill(null));
+            spots.forEach(({ r, c }, i) => { grid[r][c] = { val: values[i], removed: false }; });
+            return findTen(grid);
+        };
+        for(let attempt = 0; attempt < 60; attempt++) {
+            const spots = [...cells];
+            for(let i = spots.length - 1; i > 0; i--) {
+                const j = Math.floor(random() * (i + 1));
+                [spots[i], spots[j]] = [spots[j], spots[i]];
+            }
+            if(place(spots)) return spots;
+        }
+        // 그래도 안 되면 10이 되는 사과끼리 가운데 줄에 나란히 놓는다.
+        const order = [...ten, ...values.map((_, i) => i).filter((i) => !ten.includes(i))];
+        const width = Math.min(board.cols, order.length), top = Math.floor((board.rows - Math.ceil(order.length / width)) / 2), start = Math.floor((board.cols - width) / 2);
+        const spots = [];
+        order.forEach((index, i) => { spots[index] = { r: top + Math.floor(i / width), c: start + i % width }; });
+        return spots;
+    }
+
+    // 5초마다의 점수. 최고 기록이나 친구 기록과 같은 시점을 비교한다.
+    function paceOf(hits, seconds) {
+        const pace = [];
+        for(let at = PACE_STEP; at <= seconds; at += PACE_STEP) {
+            let score = 0;
+            for(const hit of hits) if(hit.at <= at) score = hit.score;
+            pace.push(score);
+        }
+        return pace;
+    }
+
+    function paceAt(pace, second) {
+        if(!Array.isArray(pace) || !pace.length || !(second >= 0)) return null;
+        const at = Math.min(second / PACE_STEP, pace.length), low = Math.floor(at);
+        const from = low ? pace[low - 1] : 0, to = pace[Math.min(low, pace.length - 1)];
+        return Math.floor(from + (to - from) * (at - low));
+    }
+
+    function packPace(pace) {
+        return pace.map((score) => Math.min(1295, score).toString(36).padStart(2, '0')).join('');
+    }
+
+    function unpackPace(text) {
+        if(!/^([0-9a-z]{2}){1,24}$/.test(text || '')) return null;
+        return text.match(/../g).map((pair) => Number.parseInt(pair, 36));
+    }
+
+    // 점수 아래 한 줄. 최고 기록(또는 친구 기록)과 지금 이 순간을 견준다.
+    function goalText({ score, target, pace = null, elapsed = 0, left = Infinity, name = "최고" }) {
+        if(!target) return "내 점수";
+        if(score > target) return name === "최고" ? "새 기록" : "목표 넘음";
+        const gap = target - score;
+        if(left <= 20 && gap <= 30) return gap ? `${name}까지 ${gap}` : `${name}와 같아요`;
+        const then = elapsed >= PACE_STEP ? paceAt(pace, elapsed) : null;
+        if(then === null) return `${name} ${target}`;
+        return score >= then ? `${name}보다 +${score - then}` : `${name}보다 −${then - score}`;
+    }
+
     // 결과 화면 한 줄. 기록 비교만 하고 점수는 바꾸지 않는다.
-    function resultMessage({ score, best, challenge = null }) {
+    function resultMessage({ score, best, challenge = null, clearTime = 0, bestClear = 0 }) {
+        if(clearTime) {
+            const time = `${clearTime.toFixed(1)}초`;
+            return bestClear > clearTime ? `${time} 만에 모두 땄어요. ${(bestClear - clearTime).toFixed(1)}초 빨라졌어요` : `${time} 만에 모두 땄어요`;
+        }
         if(score <= 0) return "이번엔 하나도 못 땄어요";
         if(challenge && score > challenge.score) return `${challenge.name} 기록을 ${score - challenge.score}점 넘었어요`;
         if(challenge && score === challenge.score) return `${challenge.name}과 똑같은 점수예요`;
@@ -117,6 +327,17 @@
         dragCell,
         selectRange,
         findTen,
+        nearestTen,
+        seededRandom,
+        createBox,
+        transpose,
+        shakeBox,
+        paceOf,
+        paceAt,
+        packPace,
+        unpackPace,
+        goalText,
+        BOX_SIZE,
         resultMessage,
         goldCount,
         isFever,
