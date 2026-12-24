@@ -5,14 +5,21 @@ Object.assign(Game, {
     makeApple({ val, gold = false }) {
         return {
             val, removed: false, v: gold ? Art.VARIANTS : Math.floor(Math.random() * Art.VARIANTS),
-            gold, bornAt: 0, popAt: 0, gone: false, fall: null, z: 0, vz: 0, picked: false, hide: false, slide: null, rest: 0, lift: 0, x: 0, y: 0, vx: 0, vy: 0, rot: 0, vr: 0,
+            gold, bornAt: 0, popAt: 0, gone: false, fall: null, z: 0, vz: 0, picked: false, hide: false, slide: null, rest: 0, shade: 0, lift: 0, x: 0, y: 0, vx: 0, vy: 0, rot: 0, vr: 0,
         };
     },
+
+    // 상자를 짜는 일은 느린 기기에서 한 프레임을 넘긴다. 한가할 때 다음 상자를 미리 짜 둔다.
+    boxFor(seed) {
+        if(this.box?.seed !== seed) this.box = { seed, ...createBox(seed) };
+        return this.box;
+    },
+    pickSeed() { return (this.rival()?.seed ?? (this.mode === "daily" ? dailySeed(this.day) : this.nextSeed ??= Math.floor(Math.random() * 0x100000000))) >>> 0; },
 
     // 같은 번호면 PC와 휴대폰에서 같은 판이 나온다.
     buildBoard(seed) {
         this.seed = seed >>> 0;
-        const { cells } = createBox(this.seed);
+        const { cells } = this.boxFor(this.seed);
         this.grid = (this.wideBoard ? cells : transpose(cells)).map((row) => row.map((cell) => this.makeApple(cell)));
         this.restStale = true;
     },
@@ -139,7 +146,7 @@ Object.assign(Game, {
         }
         Fx.ring(x, y, unit, power);
         Fx.chunks(Art.atlas, 0, apple.v * Art.size, Art.size, x, y, Art.size / this.dpr, power);
-        Fx.juice(x, y, unit, Math.round(9 * power), power);
+        Fx.juice(x, y, unit, Math.round((this.lite > 1 ? 4 : 9) * power), power);
         // 옆 사과들이 충격에 밀렸다 돌아온다.
         for(let rr = Math.max(0, r - 2); rr <= Math.min(ROWS - 1, r + 2); rr++) {
             for(let cc = Math.max(0, c - 2); cc <= Math.min(COLS - 1, c + 2); cc++) {
@@ -155,6 +162,7 @@ Object.assign(Game, {
     // reach(칸)를 주면 그 둘레만 흔들린다. 작은 정답은 작게, 큰 순간만 판 전체가 출렁인다.
     addWave(x, y, power, reach = 0) {
         if(reducedMotion.matches || this.paused) return;
+        if(this.lite > 1) reach = Math.min(reach || 4, 4);
         const whole = Math.hypot(this.board.w, this.board.h);
         this.waves.push({ x, y, power, front: 0, max: reach ? Math.min(whole, reach * this.board.cell) : whole, floor: reach ? 0 : 0.3 });
         this.wake();

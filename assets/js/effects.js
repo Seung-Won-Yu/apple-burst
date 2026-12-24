@@ -83,7 +83,6 @@ const Fx = {
     },
 
     draw(x) {
-        const dpr = this.dpr;
         for(const p of this.rings) {
             const t = easeOut(p.age / p.life);
             x.globalAlpha = 1 - p.age / p.life;
@@ -96,19 +95,19 @@ const Fx = {
                 const k = t * t * (3 - 2 * t), a = (1 - k) * (1 - k), b = 2 * k * (1 - k), c = k * k;
                 const w = p.w * (1.25 - k * 0.85);
                 x.globalAlpha = 1;
-                Art.turn(x, a * p.from.x + b * p.bend.x + c * p.to.x, a * p.from.y + b * p.bend.y + c * p.to.y, k * 5.4, dpr);
-                x.drawImage(Art.atlas, 0, p.row * Art.size, Art.size, Art.size, -w / 2, -w / 2, w, w); Art.unturn(x, dpr);
+                Art.turn(x, a * p.from.x + b * p.bend.x + c * p.to.x, a * p.from.y + b * p.bend.y + c * p.to.y, k * 5.4);
+                x.drawImage(Art.atlas, 0, p.row * Art.size, Art.size, Art.size, -w / 2, -w / 2, w, w); Art.unturn(x);
                 continue;
             }
             x.globalAlpha = t < 0.6 ? 1 : (1 - t) / 0.4;
             if(p.kind === 'drop') {
                 const r = p.r * (1 - t * 0.4), fast = Math.hypot(p.vx, p.vy), long = 1 + Math.min(0.9, fast / (p.g + 1) * 0.9);
                 if(long > 1.12) {
-                    Art.turn(x, p.x, p.y, Math.atan2(p.vy, p.vx), dpr);
-                    x.drawImage(p.image, -r * long, -r / Math.sqrt(long), r * 2 * long, r * 2 / Math.sqrt(long)); Art.unturn(x, dpr);
+                    Art.turn(x, p.x, p.y, Math.atan2(p.vy, p.vx));
+                    x.drawImage(p.image, -r * long, -r / Math.sqrt(long), r * 2 * long, r * 2 / Math.sqrt(long)); Art.unturn(x);
                 } else x.drawImage(p.image, p.x - r, p.y - r, r * 2, r * 2);
             } else {
-                Art.turn(x, p.x, p.y, p.rot, dpr);
+                Art.turn(x, p.x, p.y, p.rot);
                 if(p.kind === 'chunk') {
                     const w = p.w * (1 - t * 0.45);
                     x.drawImage(p.image, p.sx, p.sy, p.ss, p.ss, -w / 2, -w / 2, w, w);
@@ -117,7 +116,7 @@ const Fx = {
                     x.fillStyle = p.color; x.beginPath(); x.moveTo(-p.r, 0);
                     x.quadraticCurveTo(0, -p.r * 0.9, p.r, 0); x.quadraticCurveTo(0, p.r * 0.9, -p.r, 0); x.fill();
                 }
-                Art.unturn(x, dpr);
+                Art.unturn(x);
             }
         }
         for(const p of this.texts) {
@@ -259,9 +258,9 @@ const Pile = {
             x.globalAlpha = 0.42; x.drawImage(Art.shadow, b.x - soft / 2 + b.r * 0.06, b.y - soft / 2 + b.r * 0.16, soft, soft); x.globalAlpha = 1;
             const step = Math.round(b.a / turn), frame = ((step % Art.ROLLS) + Art.ROLLS) % Art.ROLLS;
             const w = s / dpr * (b.r / this.r);
-            Art.turn(x, b.x, b.y, b.a - step * turn, dpr);
+            Art.turn(x, b.x, b.y, b.a - step * turn);
             x.drawImage(Art.rolls, frame * s, b.k * s, s, s, -w / 2, -w / 2, w, w);
-            Art.unturn(x, dpr);
+            Art.unturn(x);
         }
     },
 };

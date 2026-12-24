@@ -7,7 +7,7 @@ const Game = {
     dpr: 1, vw: 0, vh: 0, board: { x: 0, y: 0, w: 0, h: 0, cell: 0, pad: 0 },
     score: 0, time: DEFAULT_TIME, mode: "classic", modeTime: DEFAULT_TIME,
     gold: 0, goldShown: 0, goldTotal: 0, goldSlot: null, shakes: 0, combo: 0, maxCombo: 0, lastHitAt: 0, bigPops: 0, biggestPop: 0,
-    introEndsAt: 0, roundEndsAt: 0, pausedAt: 0, timer: null, startingBest: 0, startingClear: 0, startingPace: null, hits: [], seed: 0, clearTime: 0, lastActAt: 0, day: '', roundLayout: '', opened: null, growing: null, varietyTimer: null, restAt: 0, restStale: true, missed: null, challenge: null, challengePlayed: false,
+    introEndsAt: 0, roundEndsAt: 0, pausedAt: 0, timer: null, startingBest: 0, startingClear: 0, startingPace: null, hits: [], seed: 0, clearTime: 0, lastActAt: 0, day: '', roundLayout: '', opened: null, growing: null, varietyTimer: null, restAt: 0, restStale: true, box: null, nextSeed: null, pace: null, lite: 0, woke: false, missed: null, challenge: null, challengePlayed: false,
     grid: [], waves: [], hover: null, drag: null, ring: null, ringOut: null, tutorial: null,
     hero: { yaw: 0, pitch: 0, vyaw: 0, vpitch: 0, tyaw: 0, tpitch: 0, squash: 0, vsquash: 0, turn: 0, shown: false, drag: null, quality: 1 },
     pointerId: null, frameId: 0, lastFrame: 0, fontsReady: null,
@@ -47,7 +47,7 @@ const Game = {
     // 첫 화면이 뜬 뒤 한가할 때 하나씩 미리 해 둔다. 게임 중에 처음 하면 그 순간 화면이 멈칫한다.
     prepare() {
         const later = window.requestIdleCallback || ((fn) => setTimeout(fn, 60));
-        const jobs = [() => this.bake(), () => { if(this.soundOn) this.openAudio(); }, ...this.commonLabels().map((make) => () => make())];
+        const jobs = [() => this.bake(), () => this.boxFor(this.pickSeed()), () => { if(this.soundOn) this.openAudio(); }, ...this.commonLabels().map((make) => () => make())];
         const next = () => {
             if(this.phase !== "start" || !jobs.length) return;
             jobs.shift()();
@@ -83,7 +83,8 @@ const Game = {
 
         this.layout();
         this.bake();
-        this.buildBoard(this.rival()?.seed ?? (this.mode === "daily" ? dailySeed(this.day) : Math.floor(Math.random() * 0x100000000)));
+        this.buildBoard(this.pickSeed());
+        this.nextSeed = null; this.pace = null;
         this.goldTotal = this.grid.flat().filter((apple) => apple.gold).length;
         this.drawGolds();
         const now = performance.now();
@@ -289,7 +290,8 @@ const Game = {
         screen.classList.add('locked');
         window.OnlineRanking?.save();
         this.showScreen("result");
-        if(growing) { Art.drawSeed(seed, VARIETIES[growing.index]); Art.fillSeed(seed, growing.ratio); }
+        // 결과 화면으로 바뀌는 프레임에 일이 몰리지 않게 품종 그림은 다음 프레임에 그린다.
+        if(growing) { Art.fillSeed(seed, growing.ratio); requestAnimationFrame(() => Art.drawSeed(seed, VARIETIES[growing.index])); }
         this.pileDone = () => {
             this.pileDone = null;
             message.style.visibility = '';
@@ -306,6 +308,7 @@ const Game = {
         setTimeout(() => {
             screen.classList.remove('locked');
             if(this.phase !== "result") return;
+            this.boxFor(this.pickSeed());
             $('retry-button').focus({ preventScroll: true });
             // 화면 읽기 프로그램에는 결과를 한 문장으로 들려준다.
             $('result-spoken').textContent = `${$('res-title').textContent} ${this.score}개. ${message.textContent}`;
@@ -313,6 +316,7 @@ const Game = {
     },
 
     showPile(animate) {
+        this.fitStage();
         const actions = document.querySelector('.result-actions').getBoundingClientRect();
         const top = this.desktopLayout ? actions.bottom + 24 : $('pile-slot').getBoundingClientRect().top + 12;
         const floor = this.desktopLayout ? this.vh : actions.top - 14;

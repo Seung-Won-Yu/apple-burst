@@ -381,6 +381,15 @@
         return null;
     }
 
+    // 화면이 계속 밀리는지 본다. fast는 이 기기가 낼 수 있는 가장 짧은 간격, late는 최근에 밀린 정도.
+    // 어쩌다 한 번 늦은 프레임이나 절전 모드처럼 일정하게 느린 화면은 밀린 것으로 보지 않는다.
+    function watchFrames(state, ms) {
+        const { fast, late } = state || { fast: Infinity, late: 0 };
+        if(!(ms > 1) || ms > 400) return { fast, late, slow: false };
+        const best = Math.min(fast * 1.0005, Math.max(4, ms)), next = late * 0.97 + (ms > 20 && ms > best * 1.6 ? 1 : 0);
+        return { fast: best, late: next, slow: next > 6 };
+    }
+
     function boardForLayout(layout) {
         return layout === "desktop" ? DESKTOP_BOARD : MOBILE_BOARD;
     }
@@ -423,6 +432,7 @@
         NIGHT_COMBO,
         moodOf,
         cheerFor,
+        watchFrames,
         boardForLayout,
     });
 

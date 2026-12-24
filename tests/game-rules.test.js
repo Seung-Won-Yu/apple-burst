@@ -47,6 +47,7 @@ const {
     isFever,
     moodOf,
     cheerFor,
+    watchFrames,
     boardForLayout,
 } = rules;
 
@@ -368,6 +369,18 @@ test('배포할 때는 스크립트를 모두 한 파일에 담는다', () => {
     }
     assert.equal((page.match(/\.woff2\?v=[0-9a-f]{8}"/g) || []).length, 4);
     assert.match(read('.github/workflows/deploy-pages.yml'), /node tools\/bundle\.js _site\/index\.html/);
+});
+
+test('계속 밀리는 기기만 느리다고 본다', () => {
+    const run = (gaps) => { let state = null; for(const ms of gaps) { state = watchFrames(state, ms); if(state.slow) return true; } return false; };
+    const many = (count, make) => Array.from({ length: count }, (_, i) => make(i));
+    assert.equal(run(many(600, () => 16.7)), false);
+    assert.equal(run(many(600, () => 33.3)), false, '절전 모드의 30프레임');
+    assert.equal(run(many(1200, (i) => i % 2 ? 8.3 : 16.7)), false, '120Hz 화면이 60으로 떨어진 정도');
+    assert.equal(run(many(600, (i) => i % 60 ? 16.7 : 60)), false, '1초에 한 번 늦은 정도');
+    assert.equal(run(many(60, (i) => i % 3 ? 16.7 : 40)), true);
+    assert.equal(run([16.7, ...many(20, () => 45)]), true);
+    assert.equal(run([16.7, ...many(20, () => 5000)]), false, '탭을 떠났다 온 시간');
 });
 
 test('게임 중에 매 프레임 무거운 일을 하지 않는다', () => {

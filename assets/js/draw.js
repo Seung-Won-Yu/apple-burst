@@ -4,23 +4,29 @@
 Object.assign(Game, {
     wake() {
         if(this.frameId) return;
-        this.lastFrame = performance.now();
+        this.lastFrame = performance.now(); this.woke = true;
+        if(this.lite && this.phase === "result") this.fitStage();
         this.frameId = requestAnimationFrame((t) => this.frame(t));
     },
 
     // 그리다가 오류가 나도 다음 wake()에서 다시 시작할 수 있게 한다.
     frame(t) {
         let busy = false;
-        try { busy = this.paint(t); }
+        try {
+            busy = this.paint(t);
+            // 느린 기기에서 낮춰 둔 해상도는 결과 화면의 사과가 멈추면 되돌린다.
+            if(!busy && this.phase === "result" && this.ctx.k < this.dpr) { this.fitStage(false); this.paint(t); }
+        }
         finally { this.frameId = busy ? requestAnimationFrame((next) => this.frame(next)) : 0; }
     },
 
     paint(t) {
         const now = performance.now();
+        this.watchPace(t - this.lastFrame);
         const raw = (t - this.lastFrame) / 1000, dt = clamp(raw, 0.001, 0.034);
         this.lastFrame = t;
         const x = this.ctx;
-        x.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+        x.setTransform(x.k, 0, 0, x.k, 0, 0);
         x.clearRect(0, 0, this.vw, this.vh);
         let busy = false;
         if(this.phase === "start" && this.hero.shown) busy = this.drawHero(x, dt, raw) || busy;
@@ -31,6 +37,28 @@ Object.assign(Game, {
         }
         if(Fx.active) { Fx.step(dt); Fx.draw(x); busy = true; }
         return busy;
+    },
+
+    // 프레임이 계속 밀리는 기기에서는 스스로 가벼워진다. 가만히 있는 사과와 판은 늘 선명하게 둔다.
+    // 1단계: 움직이는 층만 해상도를 낮춘다. 2단계: 물결과 과즙을 줄이고, 다음 판부터 그림도 2배까지만 굽는다.
+    watchPace(ms) {
+        // 쉬다가 깨어난 첫 프레임은 간격이 들쭉날쭉해서 세지 않는다.
+        if(this.woke) { this.woke = false; return; }
+        if(this.phase !== "game" || !this.active || this.paused) return;
+        this.pace = watchFrames(this.pace, ms);
+        if(!this.pace.slow) return;
+        this.lite = Math.min(2, this.lite + 1);
+        this.pace = null;
+        this.fitStage();
+    },
+
+    fitStage(moving = true) {
+        // 휴대폰은 2배, PC는 1.5배보다 낮추지 않는다. 더 낮추면 움직이는 숫자가 흐려 보인다.
+        const low = this.lite && moving && this.phase !== "start", full = window.devicePixelRatio || 1;
+        const k = !low ? this.dpr : full > 2 ? 2 : Math.max(1, this.dpr * 0.75);
+        const w = Math.round(this.vw * k), h = Math.round(this.vh * k);
+        if(this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
+        this.ctx.k = k;
     },
 
     heroBox() {
@@ -109,24 +137,25 @@ Object.assign(Game, {
         for(let r = 0; r < ROWS; r++) {
             for(let c = 0; c < COLS; c++) {
                 const a = this.grid[r][c];
-                if(a.gone) { if(a.rest) { a.rest = 0; dirty = true; } continue; }
+                if(a.gone) { if(a.rest || a.shade) { a.rest = a.shade = 0; dirty = true; } continue; }
                 // 쉬는 층에 있고 건드릴 일이 없는 사과는 계산도 하지 않는다.
                 if(a.rest && a.rest === (a.hide ? 2 : 1) && !beats.length && !a.removed && !a.slide && !a.fall && !a.picked && !a.lift && a !== this.hover && !a.vx && !a.vy && !a.vr && !a.vz) continue;
-                let scale = 1, alpha = 1, still = true;
+                // ground: 바닥에 붙어 있어 그림자를 쉬는 층에 둘 수 있는가
+                let scale = 1, alpha = 1, still = true, ground = true;
                 const p = this.cellCenter(r, c);
                 let turn = 0;
                 if(a.slide) {
                     const left = 1 - clamp((now - a.slide.at) / 460, 0, 1), rest = left * left * left;
                     p.x += a.slide.x * rest; p.y += a.slide.y * rest; turn = a.slide.turn * rest;
                     if(!left) a.slide = null;
-                    still = false; busy = true;
+                    still = ground = false; busy = true;
                 }
                 if(a.removed) {
-                    still = false; busy = true;
-                    if(now >= a.popAt) { this.burst(a, r, c); if(a.rest) { a.rest = 0; dirty = true; } continue; }
+                    still = ground = false; busy = true;
+                    if(now >= a.popAt) { this.burst(a, r, c); if(a.rest || a.shade) { a.rest = a.shade = 0; dirty = true; } continue; }
                     scale = 1.1 + 0.16 * clamp(1 - (a.popAt - now) / 90, 0, 1);
                 } else if(now < a.bornAt + 300) {
-                    still = false; busy = true;
+                    still = ground = false; busy = true;
                     const t = (now - a.bornAt) / 300;
                     if(t <= 0) continue;
                     // 위에서 떨어져 칸에 눌렸다가 자리 잡는다.
@@ -135,8 +164,8 @@ Object.assign(Game, {
                 }
                 if(a.fall) {
                     const t = (now - a.fall.at) / 1000;
-                    still = false; busy = true;
-                    if(a.rest) { a.rest = 0; dirty = true; }
+                    still = ground = false; busy = true;
+                    if(a.rest || a.shade) { a.rest = a.shade = 0; dirty = true; }
                     if(t > 0) {
                         const y = p.y - cell * 5 * t + cell * 36 * t * t;
                         if(y < this.vh + cell) queue.push([a, p.x + a.fall.vx * t, y, 1.06, a.fall.vr * t, 1]);
@@ -158,10 +187,11 @@ Object.assign(Game, {
                     const k = 560, d = Math.exp(-dt * 15);
                     a.vx = (a.vx - k * a.x * dt) * d; a.vy = (a.vy - k * a.y * dt) * d; a.vr = (a.vr - k * a.rot * dt) * d; a.vz = (a.vz - 300 * a.z * dt) * Math.exp(-dt * 9);
                     a.x += a.vx * dt; a.y += a.vy * dt; a.rot += a.vr * dt; a.z += a.vz * dt;
-                    if(Math.abs(a.x) + Math.abs(a.y) < 0.12 && Math.abs(a.vx) + Math.abs(a.vy) < 4 && Math.abs(a.rot) < 0.004 && Math.abs(a.vr) < 0.1 && Math.abs(a.z) < 0.01 && Math.abs(a.vz) < 0.2) a.x = a.y = a.vx = a.vy = a.rot = a.vr = a.z = a.vz = 0;
+                    if(Math.abs(a.x) + Math.abs(a.y) < 0.12 && Math.abs(a.vx) + Math.abs(a.vy) < 4 && Math.abs(a.rot) < 0.004 && Math.abs(a.vr) < 0.1 && Math.abs(a.z) < 0.02 && Math.abs(a.vz) < 0.5) a.x = a.y = a.vx = a.vy = a.rot = a.vr = a.z = a.vz = 0;
                     else { still = false; busy = true; }
                 }
-                if(a.lift || a.picked) still = false;
+                if(a.lift || a.picked) still = ground = false;
+                if(a.shade && !ground) { a.shade = 0; dirty = true; }
                 const want = still ? (a.hide ? 2 : 1) : 0;
                 if(want !== a.rest) {
                     if(a.rest) { a.rest = 0; dirty = true; }
@@ -172,7 +202,7 @@ Object.assign(Game, {
                 scale *= 1 + a.lift * 0.09 + hop * 0.16;
                 let rot = a.rot + turn;
                 if(a.picked && exact && !reducedMotion.matches) { rot += Math.sin(now * 0.05 + r * 2.1 + c * 1.3) * 0.045; busy = true; }
-                movers.push({ a, x: p.x + a.x, y: p.y + a.y, scale, rot, alpha, hop });
+                movers.push({ a, x: p.x + a.x, y: p.y + a.y, scale, rot, alpha, hop, ground });
             }
         }
         // 멈춘 사과는 모아서 한 번에 쉬는 층으로 옮긴다. 하나 멈출 때마다 다시 그리면 오히려 느리다.
@@ -180,10 +210,14 @@ Object.assign(Game, {
             if(dirty || !busy || now - this.restAt > 180) dirty = true;
             else busy = true;
         }
-        if(dirty) { for(const a of settled) a.rest = a.hide ? 2 : 1; this.drawRest(); this.restAt = now; }
+        if(dirty) {
+            for(const a of settled) a.rest = a.hide ? 2 : 1;
+            for(const m of movers) m.a.shade = m.ground ? 1 : 0;
+            this.drawRest(); this.restAt = now;
+        }
         for(const m of movers) {
             if(m.a.rest) continue;
-            this.drawShade(x, m);
+            if(!m.a.shade) this.drawShade(x, m);
             queue.push([m.a, m.x, m.y - (m.a.lift * 0.05 + m.hop * 0.13) * cell, m.scale, m.rot, m.alpha]);
         }
         const ringTone = this.drag ? (exact ? 'exact' : over ? 'over' : 'plain') : null;
@@ -241,16 +275,17 @@ Object.assign(Game, {
         x.globalAlpha = 1;
     },
 
-    // 가만히 있는 사과만 따로 담는 층. 드래그하거나 조각이 날아다니는 동안 이 층은 다시 그리지 않는다.
+    // 가만히 있는 사과와, 제자리에서 튀는 사과의 그림자를 담는 층. 드래그하거나 조각이 날아다니는 동안 이 층은 다시 그리지 않는다.
     drawRest() {
         const x = $('rest').getContext('2d'), b = this.board, m = b.margin;
+        x.k = this.dpr;
         x.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
         x.clearRect(0, 0, b.w + m * 2, b.h + m * 2);
         x.translate(m - b.x, m - b.y);
-        const still = [];
-        this.grid.forEach((row, r) => row.forEach((a, c) => { if(a.rest && !a.gone) still.push({ a, ...this.cellCenter(r, c), scale: 1, alpha: 1, hop: 0 }); }));
-        for(const apple of still) this.drawShade(x, apple);
-        for(const { a, x: cx, y: cy } of still) Art.drawCell(x, a, cx, cy, 1, 0, this.dpr);
+        const down = [];
+        this.grid.forEach((row, r) => row.forEach((a, c) => { if(!a.gone && (a.rest || a.shade)) down.push({ a, ...this.cellCenter(r, c), scale: 1, alpha: 1, hop: 0 }); }));
+        for(const apple of down) if(apple.a.shade) this.drawShade(x, apple);
+        for(const { a, x: cx, y: cy } of down) if(a.rest) Art.drawCell(x, a, cx, cy, 1, 0, this.dpr);
         this.restStale = false;
     },
 

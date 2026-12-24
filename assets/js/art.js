@@ -157,23 +157,24 @@ const Art = {
     },
 
     // 한 점을 가운데로 돌려 그리기. 사과마다 save, translate, rotate, restore를 부르는 것보다 명령이 절반이다.
-    turn(x, cx, cy, rot, dpr) {
-        const c = Math.cos(rot) * dpr, s = Math.sin(rot) * dpr;
-        x.setTransform(c, s, -s, c, cx * dpr, cy * dpr);
+    // x.k는 그 층의 해상도(CSS 1px에 몇 픽셀)다. 느린 기기에서는 움직이는 층만 낮아진다.
+    turn(x, cx, cy, rot) {
+        const c = Math.cos(rot) * x.k, s = Math.sin(rot) * x.k;
+        x.setTransform(c, s, -s, c, cx * x.k, cy * x.k);
     },
-    unturn(x, dpr) { x.setTransform(dpr, 0, 0, dpr, 0, 0); },
+    unturn(x) { x.setTransform(x.k, 0, 0, x.k, 0, 0); },
 
     drawCell(x, apple, cx, cy, scale, rot, dpr) {
         const s = this.size / dpr * scale;
         const sx = (apple.hide ? 0 : apple.val) * this.size, sy = apple.v * this.size;
         if(rot) {
-            this.turn(x, cx, cy, rot, dpr);
+            this.turn(x, cx, cy, rot);
             x.drawImage(this.atlas, sx, sy, this.size, this.size, -s / 2, -s / 2, s, s);
-            this.unturn(x, dpr);
+            this.unturn(x);
             return;
         }
         // 멈춰 있을 때는 기기 픽셀에 딱 맞춰 찍어 번지지 않게 한다.
-        const snap = scale === 1 ? (v) => Math.round((v - s / 2) * dpr) / dpr : (v) => v - s / 2;
+        const snap = scale === 1 ? (v) => Math.round((v - s / 2) * x.k) / x.k : (v) => v - s / 2;
         x.drawImage(this.atlas, sx, sy, this.size, this.size, snap(cx), snap(cy), s, s);
     },
 };
