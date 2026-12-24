@@ -12,6 +12,12 @@ const {
     scoreForApples,
     nextCombo,
     isBigPop,
+    dragCell,
+    selectRange,
+    findTen,
+    resultMessage,
+    goldCount,
+    isFever,
     boardForLayout,
 } = require('../game-rules.js');
 
@@ -52,6 +58,71 @@ test('사과 3개 이상 제거하면 BIG POP으로 판정한다', () => {
     assert.equal(isBigPop(3), true);
     assert.equal(isBigPop(6), true);
     assert.equal(isBigPop(Number.NaN), false);
+});
+
+const gridOf = (rows) => rows.map((row) => row.map((val) => ({ val: val || 1, removed: val === 0 })));
+
+test('드래그는 다음 칸에 충분히 들어가야 넘어가고 경계에서 흔들리지 않는다', () => {
+    assert.equal(dragCell(1.5, 1, 6), 1);
+    assert.equal(dragCell(2.1, 1, 6), 1);
+    assert.equal(dragCell(2.25, 1, 6), 2);
+    assert.equal(dragCell(1.9, 2, 6), 2);
+    assert.equal(dragCell(1.75, 2, 6), 1);
+    assert.equal(dragCell(4.05, 1, 6), 3);
+    assert.equal(dragCell(-3, 2, 6), 0);
+    assert.equal(dragCell(99, 2, 6), 5);
+    assert.equal(dragCell(Number.NaN, 2, 6), 2);
+});
+
+test('선택 범위는 방향과 상관없이 남은 사과만 더한다', () => {
+    const grid = gridOf([[4, 0, 6], [1, 2, 3]]);
+    const forward = selectRange(grid, { r: 0, c: 0 }, { r: 0, c: 2 });
+    const backward = selectRange(grid, { r: 0, c: 2 }, { r: 0, c: 0 });
+    assert.equal(forward.sum, 10);
+    assert.deepEqual(forward.items, [{ r: 0, c: 0 }, { r: 0, c: 2 }]);
+    assert.deepEqual(forward, backward);
+});
+
+test('합이 10인 묶음을 찾고 없으면 알려준다', () => {
+    const found = findTen(gridOf([[9, 9, 9], [9, 3, 7]]));
+    assert.equal(found.sum, 10);
+    assert.deepEqual(found.items, [{ r: 1, c: 1 }, { r: 1, c: 2 }]);
+    assert.equal(findTen(gridOf([[9, 9], [9, 9]])), null);
+    assert.equal(findTen(gridOf([[0, 0], [0, 0]])), null);
+});
+
+test('결과 문구는 기록과 도전장에 맞춰 달라진다', () => {
+    assert.match(resultMessage({ score: 0, best: 20 }), /못 땄어요/);
+    assert.match(resultMessage({ score: 12, best: 0 }), /첫 기록/);
+    assert.match(resultMessage({ score: 25, best: 20 }), /새 기록이에요\. 5점/);
+    assert.match(resultMessage({ score: 17, best: 20 }), /3점 남았어요/);
+    assert.match(resultMessage({ score: 31, best: 40, challenge: { name: '친구', score: 30 } }), /친구 기록을 1점 넘었어요/);
+    assert.match(resultMessage({ score: 21, best: 20, challenge: { name: '친구', score: 30 } }), /새 기록/);
+    assert.match(resultMessage({ score: 21, best: 0, challenge: { name: '친구', score: 30 } }), /친구 기록까지 9점 남았어요/);
+});
+
+test('황금 사과는 판 크기에 맞춰 섞이고 점수는 그대로 1점이다', () => {
+    assert.equal(goldCount(MOBILE_BOARD.rows, MOBILE_BOARD.cols), 2);
+    assert.equal(goldCount(DESKTOP_BOARD.rows, DESKTOP_BOARD.cols), 3);
+    assert.equal(goldCount(1, 1), 1);
+    const index = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+    assert.match(index, /const points = scoreForApples\(sel\.items\.length\);/);
+});
+
+test('노을빛 모드는 5번 연속부터 켜진다', () => {
+    assert.equal(isFever(4), false);
+    assert.equal(isFever(5), true);
+    assert.equal(isFever(Number.NaN), false);
+});
+
+test('글꼴 파일에 화면 글자가 빠짐없이 들어 있다', () => {
+    const root = path.join(__dirname, '..');
+    const glyphs = fs.readFileSync(path.join(root, 'assets/fonts/glyphs.txt'), 'utf8');
+    const source = ['index.html', 'game-rules.js']
+        .map((file) => fs.readFileSync(path.join(root, file), 'utf8')).join('\n')
+        .replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->|^\s*\/\/.*$/gm, '');
+    const missing = [...new Set(source.match(/[가-힣]/g))].filter((char) => !glyphs.includes(char));
+    assert.deepEqual(missing, [], 'tools/build-fonts.py를 다시 돌려 주세요');
 });
 
 test('공개 게임은 행사 전용 문구 없이 하나의 기본 주소를 사용한다', () => {
