@@ -35,7 +35,27 @@ const Fx = {
         this.bits.push({ kind: 'fly', row, x, y, from: { x, y }, to, bend: { x: x + (to.x - x) * 0.25, y: Math.min(y, to.y) - draw * 1.3 }, w: draw, onArrive, age: 0, life: 0.62 });
     },
     ring(cx, cy, unit, power = 1) { this.rings.push({ x: cx, y: cy, r: unit * 0.4, to: unit * (0.95 + 0.35 * power), w: unit * 0.1, age: 0, life: 0.3 }); },
-    text(value, cx, cy, size, color, life = 0.8) { this.texts.push({ value, x: cx, y: cy, size, color, age: 0, life }); },
+    text(value, cx, cy, size, color, life = 0.8) { this.texts.push({ image: this.label(value, size, color), x: cx, y: cy, size, age: 0, life }); },
+
+    // 굵은 외곽선 글자는 매번 새로 그리면 무겁다. 한 번 그려 두고 옮겨 찍는다. 가장 커지는 순간(1.12배)의 크기로 그려 번지지 않게 한다.
+    labels: new Map(), dpr: 1,
+    label(value, size, color) {
+        const key = `${value}|${size}|${color}|${this.dpr}`;
+        let image = this.labels.get(key);
+        if(image) return image;
+        if(this.labels.size > 40) this.labels.clear();
+        image = document.createElement('canvas');
+        const x = image.getContext('2d'), k = this.dpr * 1.12, font = `900 ${size}px ${FONT}`;
+        x.font = font;
+        image.across = x.measureText(value).width + size * 0.4; image.tall = size * 1.5;
+        image.width = Math.ceil(image.across * k); image.height = Math.ceil(image.tall * k);
+        x.setTransform(k, 0, 0, k, image.width / 2, image.height / 2);
+        x.font = font; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
+        x.strokeStyle = '#16301f'; x.lineWidth = size * 0.16; x.strokeText(value, 0, 0);
+        x.fillStyle = color; x.fillText(value, 0, 0);
+        this.labels.set(key, image);
+        return image;
+    },
     leaves(width, count) {
         for(let i = 0; i < count; i++) {
             this.bits.push({
@@ -63,6 +83,7 @@ const Fx = {
     },
 
     draw(x) {
+        const dpr = this.dpr;
         for(const p of this.rings) {
             const t = easeOut(p.age / p.life);
             x.globalAlpha = 1 - p.age / p.life;
@@ -75,19 +96,19 @@ const Fx = {
                 const k = t * t * (3 - 2 * t), a = (1 - k) * (1 - k), b = 2 * k * (1 - k), c = k * k;
                 const w = p.w * (1.25 - k * 0.85);
                 x.globalAlpha = 1;
-                x.save(); x.translate(a * p.from.x + b * p.bend.x + c * p.to.x, a * p.from.y + b * p.bend.y + c * p.to.y); x.rotate(k * 5.4);
-                x.drawImage(Art.atlas, 0, p.row * Art.size, Art.size, Art.size, -w / 2, -w / 2, w, w); x.restore();
+                Art.turn(x, a * p.from.x + b * p.bend.x + c * p.to.x, a * p.from.y + b * p.bend.y + c * p.to.y, k * 5.4, dpr);
+                x.drawImage(Art.atlas, 0, p.row * Art.size, Art.size, Art.size, -w / 2, -w / 2, w, w); Art.unturn(x, dpr);
                 continue;
             }
             x.globalAlpha = t < 0.6 ? 1 : (1 - t) / 0.4;
             if(p.kind === 'drop') {
                 const r = p.r * (1 - t * 0.4), fast = Math.hypot(p.vx, p.vy), long = 1 + Math.min(0.9, fast / (p.g + 1) * 0.9);
                 if(long > 1.12) {
-                    x.save(); x.translate(p.x, p.y); x.rotate(Math.atan2(p.vy, p.vx));
-                    x.drawImage(p.image, -r * long, -r / Math.sqrt(long), r * 2 * long, r * 2 / Math.sqrt(long)); x.restore();
+                    Art.turn(x, p.x, p.y, Math.atan2(p.vy, p.vx), dpr);
+                    x.drawImage(p.image, -r * long, -r / Math.sqrt(long), r * 2 * long, r * 2 / Math.sqrt(long)); Art.unturn(x, dpr);
                 } else x.drawImage(p.image, p.x - r, p.y - r, r * 2, r * 2);
             } else {
-                x.save(); x.translate(p.x, p.y); x.rotate(p.rot);
+                Art.turn(x, p.x, p.y, p.rot, dpr);
                 if(p.kind === 'chunk') {
                     const w = p.w * (1 - t * 0.45);
                     x.drawImage(p.image, p.sx, p.sy, p.ss, p.ss, -w / 2, -w / 2, w, w);
@@ -96,18 +117,14 @@ const Fx = {
                     x.fillStyle = p.color; x.beginPath(); x.moveTo(-p.r, 0);
                     x.quadraticCurveTo(0, -p.r * 0.9, p.r, 0); x.quadraticCurveTo(0, p.r * 0.9, -p.r, 0); x.fill();
                 }
-                x.restore();
+                Art.unturn(x, dpr);
             }
         }
-        x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
         for(const p of this.texts) {
             const t = p.age / p.life, pop = t < 0.18 ? 0.7 + 0.42 * easeOut(t / 0.18) : 1.12 - 0.12 * easeOut((t - 0.18) / 0.2);
             x.globalAlpha = t < 0.65 ? 1 : (1 - t) / 0.35;
-            x.save(); x.translate(p.x, p.y - p.size * 1.1 * easeOut(t)); x.scale(pop, pop);
-            x.font = `900 ${p.size}px ${FONT}`;
-            x.strokeStyle = '#16301f'; x.lineWidth = p.size * 0.16; x.strokeText(p.value, 0, 0);
-            x.fillStyle = p.color; x.fillText(p.value, 0, 0);
-            x.restore();
+            const w = p.image.across * pop, h = p.image.tall * pop;
+            x.drawImage(p.image, p.x - w / 2, p.y - p.size * 1.1 * easeOut(t) - h / 2, w, h);
         }
         x.globalAlpha = 1;
     },
@@ -242,9 +259,9 @@ const Pile = {
             x.globalAlpha = 0.42; x.drawImage(Art.shadow, b.x - soft / 2 + b.r * 0.06, b.y - soft / 2 + b.r * 0.16, soft, soft); x.globalAlpha = 1;
             const step = Math.round(b.a / turn), frame = ((step % Art.ROLLS) + Art.ROLLS) % Art.ROLLS;
             const w = s / dpr * (b.r / this.r);
-            x.save(); x.translate(b.x, b.y); x.rotate(b.a - step * turn);
+            Art.turn(x, b.x, b.y, b.a - step * turn, dpr);
             x.drawImage(Art.rolls, frame * s, b.k * s, s, s, -w / 2, -w / 2, w, w);
-            x.restore();
+            Art.unturn(x, dpr);
         }
     },
 };

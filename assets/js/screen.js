@@ -39,7 +39,7 @@ Object.assign(Game, {
     },
 
     layout() {
-        this.dpr = Math.min(3, window.devicePixelRatio || 1);
+        this.dpr = Fx.dpr = Math.min(3, window.devicePixelRatio || 1);
         this.vw = this.app.clientWidth; this.vh = this.app.clientHeight;
         const w = Math.round(this.vw * this.dpr), h = Math.round(this.vh * this.dpr);
         if(this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }

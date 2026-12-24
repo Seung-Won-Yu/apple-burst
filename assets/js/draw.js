@@ -17,7 +17,7 @@ Object.assign(Game, {
 
     paint(t) {
         const now = performance.now();
-        const raw = (t - this.lastFrame) / 1000, frozen = this.freeze && now >= this.freeze.from && now < this.freeze.to, dt = frozen ? 0.0004 : clamp(raw, 0.001, 0.034);
+        const raw = (t - this.lastFrame) / 1000, dt = clamp(raw, 0.001, 0.034);
         this.lastFrame = t;
         const x = this.ctx;
         x.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -110,6 +110,8 @@ Object.assign(Game, {
             for(let c = 0; c < COLS; c++) {
                 const a = this.grid[r][c];
                 if(a.gone) { if(a.rest) { a.rest = 0; dirty = true; } continue; }
+                // 쉬는 층에 있고 건드릴 일이 없는 사과는 계산도 하지 않는다.
+                if(a.rest && a.rest === (a.hide ? 2 : 1) && !beats.length && !a.removed && !a.slide && !a.fall && !a.picked && !a.lift && a !== this.hover && !a.vx && !a.vy && !a.vr && !a.vz) continue;
                 let scale = 1, alpha = 1, still = true;
                 const p = this.cellCenter(r, c);
                 let turn = 0;
@@ -165,11 +167,12 @@ Object.assign(Game, {
                     if(a.rest) { a.rest = 0; dirty = true; }
                     if(want) settled.push(a);
                 }
+                if(a.rest) continue;
                 const hop = Math.max(-0.35, a.z);
                 scale *= 1 + a.lift * 0.09 + hop * 0.16;
                 let rot = a.rot + turn;
                 if(a.picked && exact && !reducedMotion.matches) { rot += Math.sin(now * 0.05 + r * 2.1 + c * 1.3) * 0.045; busy = true; }
-                movers.push({ a, x: p.x + a.x, y: p.y + a.y, scale, rot, alpha, hop, want });
+                movers.push({ a, x: p.x + a.x, y: p.y + a.y, scale, rot, alpha, hop });
             }
         }
         // 멈춘 사과는 모아서 한 번에 쉬는 층으로 옮긴다. 하나 멈출 때마다 다시 그리면 오히려 느리다.
@@ -177,7 +180,7 @@ Object.assign(Game, {
             if(dirty || !busy || now - this.restAt > 180) dirty = true;
             else busy = true;
         }
-        if(dirty) { this.drawRest(movers); this.restAt = now; }
+        if(dirty) { for(const a of settled) a.rest = a.hide ? 2 : 1; this.drawRest(); this.restAt = now; }
         for(const m of movers) {
             if(m.a.rest) continue;
             this.drawShade(x, m);
@@ -198,7 +201,7 @@ Object.assign(Game, {
         }
 
         if(this.drag) {
-            const to = this.rangeRect(this.drag.sel), ease = 1 - Math.exp(-dt * 42);
+            const to = this.rangeRect(this.drag.sel), ease = 1 - Math.exp(-dt * 95);
             let rest = 0;
             for(const key of ['x', 'y', 'w', 'h']) {
                 const gap = to[key] - this.ring[key];
@@ -239,12 +242,13 @@ Object.assign(Game, {
     },
 
     // 가만히 있는 사과만 따로 담는 층. 드래그하거나 조각이 날아다니는 동안 이 층은 다시 그리지 않는다.
-    drawRest(apples) {
+    drawRest() {
         const x = $('rest').getContext('2d'), b = this.board, m = b.margin;
         x.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
         x.clearRect(0, 0, b.w + m * 2, b.h + m * 2);
         x.translate(m - b.x, m - b.y);
-        const still = apples.filter((apple) => (apple.a.rest = apple.want));
+        const still = [];
+        this.grid.forEach((row, r) => row.forEach((a, c) => { if(a.rest && !a.gone) still.push({ a, ...this.cellCenter(r, c), scale: 1, alpha: 1, hop: 0 }); }));
         for(const apple of still) this.drawShade(x, apple);
         for(const { a, x: cx, y: cy } of still) Art.drawCell(x, a, cx, cy, 1, 0, this.dpr);
         this.restStale = false;

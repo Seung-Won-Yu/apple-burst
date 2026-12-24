@@ -369,3 +369,13 @@ test('배포할 때는 스크립트를 모두 한 파일에 담는다', () => {
     assert.equal((page.match(/\.woff2\?v=[0-9a-f]{8}"/g) || []).length, 4);
     assert.match(read('.github/workflows/deploy-pages.yml'), /node tools\/bundle\.js _site\/index\.html/);
 });
+
+test('게임 중에 매 프레임 무거운 일을 하지 않는다', () => {
+    const effects = read('assets/js/effects.js'), draws = [...effects.matchAll(/^    draw\(x[^]*?^    \},/gm)].map((match) => match[0]);
+    assert.equal(draws.length, 2);
+    // 외곽선 글자는 한 번 그려 둔 그림을 옮겨 찍고, 조각마다 save/restore를 부르지 않는다.
+    for(const code of draws) assert.doesNotMatch(code, /strokeText|fillText|\.save\(|\.restore\(/);
+    // 효과를 주려고 그림을 멈추면 이어서 하는 드래그까지 얼어붙는다.
+    assert.match(read('assets/js/draw.js'), /dt = clamp\(raw, 0\.001, 0\.034\)/);
+    assert.match(read('assets/js/game.js'), /\(\) => this\.bake\(\)[^\n]*openAudio[^\n]*commonLabels/);
+});

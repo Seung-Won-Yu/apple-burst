@@ -76,31 +76,34 @@ Object.assign(Game, {
         if(pattern) navigator.vibrate?.(pattern);
     },
 
-    primeAudio() {
-        if(!this.soundOn) return Promise.resolve(false);
+    // 소리 장치를 연다. 처음 열 때 오래 걸려서 첫 화면이 한가할 때 미리 부른다. 소리는 버튼을 누른 뒤 primeAudio()가 켠다.
+    openAudio() {
         const AudioContext = window.AudioContext || window.webkitAudioContext;
-        if(!AudioContext) return Promise.resolve(false);
-        if(!this.audioCtx) {
-            this.audioCtx = new AudioContext();
-            // 전화나 화면 잠금으로 끊겼다가 돌아오면 소리도 돌아온다.
-            this.audioCtx.addEventListener('statechange', () => {
-                this.audioEnabled = this.soundOn && this.audioCtx.state === "running";
-                this.updateMusic();
-            });
-            this.audioMaster = this.audioCtx.createGain();
-            this.audioMaster.gain.value = 0.9;
-            this.audioMaster.connect(this.audioCtx.destination);
-            // 효과음과 음악을 따로 묶고, 겹쳐도 찌그러지지 않게 마지막에 눌러 준다.
-            const limiter = this.audioCtx.createDynamicsCompressor();
-            Object.entries({ threshold: -9, knee: 6, ratio: 14, attack: 0.003, release: 0.16 }).forEach(([name, value]) => { limiter[name].value = value; });
-            limiter.connect(this.audioMaster);
-            [this.audioSfx, this.audioMusic] = [SFX_GAIN, MUSIC_GAIN].map((level) => {
-                const bus = this.audioCtx.createGain();
-                bus.gain.value = level;
-                bus.connect(limiter);
-                return bus;
-            });
-        }
+        if(this.audioCtx || !AudioContext) return Boolean(this.audioCtx);
+        this.audioCtx = new AudioContext();
+        // 전화나 화면 잠금으로 끊겼다가 돌아오면 소리도 돌아온다.
+        this.audioCtx.addEventListener('statechange', () => {
+            this.audioEnabled = this.soundOn && this.audioCtx.state === "running";
+            this.updateMusic();
+        });
+        this.audioMaster = this.audioCtx.createGain();
+        this.audioMaster.gain.value = 0.9;
+        this.audioMaster.connect(this.audioCtx.destination);
+        // 효과음과 음악을 따로 묶고, 겹쳐도 찌그러지지 않게 마지막에 눌러 준다.
+        const limiter = this.audioCtx.createDynamicsCompressor();
+        Object.entries({ threshold: -9, knee: 6, ratio: 14, attack: 0.003, release: 0.16 }).forEach(([name, value]) => { limiter[name].value = value; });
+        limiter.connect(this.audioMaster);
+        [this.audioSfx, this.audioMusic] = [SFX_GAIN, MUSIC_GAIN].map((level) => {
+            const bus = this.audioCtx.createGain();
+            bus.gain.value = level;
+            bus.connect(limiter);
+            return bus;
+        });
+        return true;
+    },
+
+    primeAudio() {
+        if(!this.soundOn || !this.openAudio()) return Promise.resolve(false);
         // iOS에는 suspended 말고 interrupted 상태도 있다.
         const resume = ["running", "closed"].includes(this.audioCtx.state) ? Promise.resolve() : this.audioCtx.resume();
         return resume.then(() => {

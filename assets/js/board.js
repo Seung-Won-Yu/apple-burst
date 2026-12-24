@@ -54,12 +54,10 @@ Object.assign(Game, {
                 if(apple.gold) this.gold++;
                 apple.removed = true; apple.popAt = now + 50 + i * step; apple.power = power;
             });
-            const size = this.board.cell * (bigPop ? 0.92 : 0.7);
-            Fx.text(`+${points}`, rect.x + rect.w / 2, rect.y + rect.h / 2, size, bigPop ? '#ffd24a' : '#fffbe9');
+            const [size, color] = this.pointsLook(bigPop);
+            Fx.text(`+${points}`, rect.x + rect.w / 2, rect.y + rect.h / 2, size, color);
             this.ringOut = { rect, tone: 'exact', age: 0 };
             this.addWave(rect.x + rect.w / 2, rect.y + rect.h / 2, 0.42 + points * 0.12 + (fever ? 0.3 : 0), points >= 4 ? 0 : points * 1.6 + (fever ? 2.5 : 0));
-            // 네 개 이상은 터지는 순간 그림만 잠깐 멈춰 무게를 준다. 입력은 멈추지 않는다.
-            if(points >= 4 && !reducedMotion.matches) this.freeze = { from: now + 60, to: now + 60 + Math.min(110, points * 18) };
             const rival = this.rival(), cheer = cheerFor({ score: this.score, points, combo: this.combo, target: rival ? rival.score : this.startingBest });
             if(cheer?.kind === 'record') {
                 this.bump($('hud-goal'), 1.35);
@@ -92,14 +90,28 @@ Object.assign(Game, {
 
     // 판 한가운데에 크게 외치고 판 전체가 한 번 출렁인다.
     callout(text, scale = 1, sound = "mile") {
-        const b = this.board, x = this.ctx;
-        let size = Math.min(b.cell * 1.7, 96) * scale;
-        // 이름이 긴 친구를 넘어도 판 밖으로 나가지 않게 맞춘다.
-        x.font = `900 ${size}px ${FONT}`;
-        size *= Math.min(1, b.w * 0.86 / x.measureText(text).width);
-        Fx.text(text, b.x + b.w / 2, b.y + b.h / 2, size, '#ffd24a', 1.1);
+        const b = this.board;
+        Fx.text(text, b.x + b.w / 2, b.y + b.h / 2, this.calloutSize(text, scale), '#ffd24a', 1.1);
         this.addWave(b.x + b.w / 2, b.y + b.h / 2, 1.2);
         this.playSound(sound);
+    },
+
+    pointsLook(bigPop) { return bigPop ? [this.board.cell * 0.92, '#ffd24a'] : [this.board.cell * 0.7, '#fffbe9']; },
+
+    // 자주 나오는 글자. 첫 화면에서 미리 그려 둔다.
+    commonLabels() {
+        const shouts = [["10번 연속!", 0.84], ["50개!", 1], ["새 기록!", 1], ["100개!", 1], ["20번 연속!", 0.84], ["150개!", 1]];
+        return [
+            ...[2, 3, 4, 5].map((points) => () => Fx.label(`+${points}`, ...this.pointsLook(isBigPop(points)))),
+            ...shouts.map(([text, scale]) => () => Fx.label(text, this.calloutSize(text, scale), '#ffd24a')),
+        ];
+    },
+
+    // 이름이 긴 친구를 넘어도 판 밖으로 나가지 않게 맞춘다.
+    calloutSize(text, scale) {
+        const size = Math.min(this.board.cell * 1.7, 96) * scale;
+        this.ctx.font = `900 ${size}px ${FONT}`;
+        return size * Math.min(1, this.board.w * 0.86 / this.ctx.measureText(text).width);
     },
 
     // 황금 사과 하나가 위쪽 빈자리에 들어갔다.

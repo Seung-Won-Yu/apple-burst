@@ -156,13 +156,20 @@ const Art = {
         x.restore();
     },
 
+    // 한 점을 가운데로 돌려 그리기. 사과마다 save, translate, rotate, restore를 부르는 것보다 명령이 절반이다.
+    turn(x, cx, cy, rot, dpr) {
+        const c = Math.cos(rot) * dpr, s = Math.sin(rot) * dpr;
+        x.setTransform(c, s, -s, c, cx * dpr, cy * dpr);
+    },
+    unturn(x, dpr) { x.setTransform(dpr, 0, 0, dpr, 0, 0); },
+
     drawCell(x, apple, cx, cy, scale, rot, dpr) {
         const s = this.size / dpr * scale;
         const sx = (apple.hide ? 0 : apple.val) * this.size, sy = apple.v * this.size;
         if(rot) {
-            x.save(); x.translate(cx, cy); x.rotate(rot);
+            this.turn(x, cx, cy, rot, dpr);
             x.drawImage(this.atlas, sx, sy, this.size, this.size, -s / 2, -s / 2, s, s);
-            x.restore();
+            this.unturn(x, dpr);
             return;
         }
         // 멈춰 있을 때는 기기 픽셀에 딱 맞춰 찍어 번지지 않게 한다.

@@ -7,7 +7,7 @@ const Game = {
     dpr: 1, vw: 0, vh: 0, board: { x: 0, y: 0, w: 0, h: 0, cell: 0, pad: 0 },
     score: 0, time: DEFAULT_TIME, mode: "classic", modeTime: DEFAULT_TIME,
     gold: 0, goldShown: 0, goldTotal: 0, goldSlot: null, shakes: 0, combo: 0, maxCombo: 0, lastHitAt: 0, bigPops: 0, biggestPop: 0,
-    introEndsAt: 0, roundEndsAt: 0, pausedAt: 0, timer: null, startingBest: 0, startingClear: 0, startingPace: null, hits: [], seed: 0, clearTime: 0, lastActAt: 0, day: '', roundLayout: '', opened: null, growing: null, varietyTimer: null, restAt: 0, restStale: true, freeze: null, missed: null, challenge: null, challengePlayed: false,
+    introEndsAt: 0, roundEndsAt: 0, pausedAt: 0, timer: null, startingBest: 0, startingClear: 0, startingPace: null, hits: [], seed: 0, clearTime: 0, lastActAt: 0, day: '', roundLayout: '', opened: null, growing: null, varietyTimer: null, restAt: 0, restStale: true, missed: null, challenge: null, challengePlayed: false,
     grid: [], waves: [], hover: null, drag: null, ring: null, ringOut: null, tutorial: null,
     hero: { yaw: 0, pitch: 0, vyaw: 0, vpitch: 0, tyaw: 0, tpitch: 0, squash: 0, vsquash: 0, turn: 0, shown: false, drag: null, quality: 1 },
     pointerId: null, frameId: 0, lastFrame: 0, fontsReady: null,
@@ -40,10 +40,20 @@ const Game = {
             this.hero.squash = -0.05; this.hero.vsquash = reducedMotion.matches ? 0 : 0.9;
             if(reducedMotion.matches) this.hero.squash = 0;
             this.wake();
-            // 첫 화면이 뜬 뒤 한가할 때 게임판을 미리 굽는다.
-            const later = window.requestIdleCallback || ((fn) => setTimeout(fn, 200));
-            later(() => { if(this.phase === "start") this.bake(); }, { timeout: 1200 });
+            this.prepare();
         });
+    },
+
+    // 첫 화면이 뜬 뒤 한가할 때 하나씩 미리 해 둔다. 게임 중에 처음 하면 그 순간 화면이 멈칫한다.
+    prepare() {
+        const later = window.requestIdleCallback || ((fn) => setTimeout(fn, 60));
+        const jobs = [() => this.bake(), () => { if(this.soundOn) this.openAudio(); }, ...this.commonLabels().map((make) => () => make())];
+        const next = () => {
+            if(this.phase !== "start" || !jobs.length) return;
+            jobs.shift()();
+            later(next, { timeout: 1200 });
+        };
+        later(next, { timeout: 1200 });
     },
 
     async start() {
@@ -61,7 +71,7 @@ const Game = {
         this.day = dayKey(); this.roundLayout = this.desktopLayout ? "desktop" : "mobile";
         this.startingBest = this.getLocalBest(); this.startingClear = this.getLocalClear(); this.startingPace = this.getLocalPace();
         this.drag = this.ring = this.ringOut = null; this.grid = [];
-        this.opened = this.growing = null; this.freeze = null;
+        this.opened = this.growing = null;
         this.applyVariety();
         this.wipeRest();
         this.hideCombo();
