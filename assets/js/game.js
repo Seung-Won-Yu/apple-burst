@@ -7,7 +7,7 @@ const Game = {
     dpr: 1, vw: 0, vh: 0, board: { x: 0, y: 0, w: 0, h: 0, cell: 0, pad: 0 },
     score: 0, time: DEFAULT_TIME, mode: "classic", modeTime: DEFAULT_TIME,
     gold: 0, goldShown: 0, goldTotal: 0, goldSlot: null, combo: 0, maxCombo: 0, lastHitAt: 0, biggestPop: 0,
-    introEndsAt: 0, roundEndsAt: 0, pausedAt: 0, timer: null, startingBest: 0, startingClear: 0, startingPace: null, hits: [], seed: 0, clearTime: 0, lastActAt: 0, day: '', roundLayout: '', opened: null, growing: null, varietyTimer: null, restAt: 0, restStale: true, box: null, nextSeed: null, pace: null, lite: 0, woke: false, missed: null, challenge: null, challengePlayed: false,
+    introEndsAt: 0, roundEndsAt: 0, pausedAt: 0, timer: null, startingBest: 0, startingClear: 0, startingPace: null, startingPeak: 0, installPrompt: null, manifestLink: null, found: null, hits: [], seed: 0, clearTime: 0, lastActAt: 0, day: '', roundLayout: '', opened: null, growing: null, varietyTimer: null, restAt: 0, restStale: true, box: null, nextSeed: null, pace: null, lite: 0, woke: false, missed: null, challenge: null, challengePlayed: false,
     grid: [], waves: [], hover: null, drag: null, ring: null, ringOut: null, tutorial: null, usingKeys: false,
     hero: { yaw: 0, pitch: 0, vyaw: 0, vpitch: 0, tyaw: 0, tpitch: 0, squash: 0, vsquash: 0, turn: 0, shown: false, drag: null, quality: 1 },
     pointerId: null, frameId: 0, lastFrame: 0, fontsReady: null,
@@ -26,6 +26,8 @@ const Game = {
         this.layout();
         this.setMode(store.get('apple_mode') || "classic");
         this.loadChallenge();
+        this.openKeepLink();
+        if(HOME_APP) navigator.storage?.persist?.();
         this.updateSoundControl();
         this.bindEvents();
         window.OnlineRanking?.open();
@@ -70,7 +72,7 @@ const Game = {
         this.combo = 0; this.maxCombo = 0; this.lastHitAt = 0; this.biggestPop = 0;
         // 기록은 시작할 때의 날짜와 배치로 견주고 저장한다. 하다가 자정을 넘기거나 창 크기를 바꿔도 섞이지 않는다.
         this.day = dayKey(); this.roundLayout = this.desktopLayout ? "desktop" : "mobile";
-        this.startingBest = this.getLocalBest(); this.startingClear = this.getLocalClear(); this.startingPace = this.getLocalPace();
+        this.startingBest = this.getLocalBest(); this.startingClear = this.getLocalClear(); this.startingPace = this.getLocalPace(); this.startingPeak = this.getPeak();
         this.drag = this.ring = this.ringOut = null; this.grid = [];
         this.opened = this.growing = null;
         this.applyVariety();
@@ -228,7 +230,7 @@ const Game = {
         }
         // 결과 화면에서 다음 품종이 얼마나 찼는지 보여 준다. 이번 판에 모은 만큼 차오른다.
         this.growing = grown && { ...grown, to: open > before ? 1 : nextVariety(this.getGold()).ratio };
-        if(this.mode === "daily") this.keepStreak();
+        this.keepRound();
         if(this.rival()) this.challengePlayed = true;
         const now = performance.now(), cell = this.board.cell;
         this.hover = this.cursor = null;
@@ -270,7 +272,7 @@ const Game = {
         this.grid = []; this.missed = null; Fx.clear();
         $('time-up').hidden = true;
         const challenge = this.rival();
-        $('res-title').textContent = this.mode === "daily" ? (this.getStreak() > 1 ? `오늘의 상자 ${this.getStreak()}일째` : "오늘의 상자에서 딴 사과") : this.time > 0 ? "딴 사과" : `${this.modeTime}초 동안 딴 사과`;
+        $('res-title').textContent = this.mode === "daily" ? (this.getDays() > 1 ? `오늘의 상자 ${this.getDays()}번째` : "오늘의 상자에서 딴 사과") : this.time > 0 ? "딴 사과" : `${this.modeTime}초 동안 딴 사과`;
         $('res-combo').textContent = `${this.maxCombo.toLocaleString()}번`;
         $('res-biggest-pop').textContent = `${this.biggestPop.toLocaleString()}개`;
         $('res-gold-row').hidden = !this.gold;
@@ -285,16 +287,21 @@ const Game = {
         const message = $('res-message'), screen = $('screen-result');
         const led = challenge || this.clearTime || this.score >= previousBest ? 0 : ledUntil(this.hits, this.startingPace, this.modeTime);
         const first = document.createElement('span'), then = document.createElement('span');
+        const tier = tierOf(this.score, this.modeTime), higher = !challenge && this.score > 0 && this.score >= previousBest && nextTier(this.score, this.modeTime);
         first.textContent = resultMessage({ score: this.score, best: previousBest, challenge, clearTime: this.clearTime, bestClear: this.startingClear });
         message.replaceChildren(first);
-        if(led) {
+        // 다음 목표는 하나만 보여 준다. 최고 기록에 못 미쳤으면 최고 기록이, 넘었으면 다음 단계가 목표다.
+        if(led || higher) {
             // 좁은 화면에서는 문장 사이에서만 줄이 바뀐다.
             first.textContent += '.';
-            then.textContent = `${led}초까지는 앞섰어요`;
+            then.textContent = led ? `${led}초까지는 앞섰어요` : `${higher.name}까지 ${higher.left}개 남았어요`;
             message.append(' ', then);
         }
         message.classList.remove('rise');
         message.style.visibility = 'hidden';
+        $('res-tier').textContent = tier;
+        $('res-tier').hidden = true;
+        $('keep-invite').hidden = !this.score || !this.shouldInviteKeep();
         screen.classList.remove('record');
         screen.classList.add('locked');
         window.OnlineRanking?.save();
@@ -305,6 +312,7 @@ const Game = {
             this.pileDone = null;
             message.style.visibility = '';
             message.classList.add('rise');
+            $('res-tier').hidden = !tier;
             if(growing) Art.fillSeed(seed, growing.to);
             if(!isNewBest) return;
             screen.classList.add('record');
@@ -320,7 +328,7 @@ const Game = {
             this.boxFor(this.pickSeed());
             $('retry-button').focus({ preventScroll: true });
             // 화면 읽기 프로그램에는 결과를 한 문장으로 들려준다.
-            $('result-spoken').textContent = `${$('res-title').textContent} ${this.score}개. ${message.textContent}`;
+            $('result-spoken').textContent = `${$('res-title').textContent} ${this.score}개. ${tier ? `${tier}이에요. ` : ''}${message.textContent}`;
         }, RESULT_LOCK_MS);
     },
 
@@ -329,12 +337,14 @@ const Game = {
         const actions = document.querySelector('.result-actions').getBoundingClientRect();
         const top = this.desktopLayout ? actions.bottom + 24 : $('pile-slot').getBoundingClientRect().top + 12;
         const floor = this.desktopLayout ? this.vh : actions.top - 14;
+        // 넓은 화면에서는 버튼 오른쪽에 쌓는다. 버튼 아래 자리가 얕은 낮은 창에서는 바닥 전체에 얇게 깐다.
+        const room = floor - top, from = this.desktopLayout && room >= 100 ? Math.max(actions.right + 40, this.vw * 0.46) : 0;
         const count = Math.min(BOX_SIZE, this.score);
         const label = $('res-score');
         const still = !animate || reducedMotion.matches;
         label.textContent = still ? this.score.toLocaleString() : "0";
         Pile.begin({
-            count, gold: Math.min(this.gold, count), from: this.desktopLayout ? Math.max(actions.right + 40, this.vw * 0.46) : 0, width: this.vw, floor, height: Math.max(60, floor - top), dpr: this.dpr,
+            count, gold: Math.min(this.gold, count), from, width: this.vw, floor, height: Math.max(40, room), dpr: this.dpr,
             onLand: (landed) => {
                 if(!still) {
                     label.textContent = Math.round(landed / count * this.score).toLocaleString();

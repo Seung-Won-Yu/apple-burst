@@ -11,14 +11,15 @@ const easeOut = (t) => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
 const {
     SCORE_VERSION, comboWindow, MOBILE_BOARD,
     BOX_SIZE, scoreForApples, nextCombo, isBigPop, dragCell, selectRange, findTen, nearestTen, createBox, transpose, shakeBox,
-    paceOf, packPace, unpackPace, goalText, wholeNumber, openVarieties, nextVariety, ledUntil, VARIETY_NEEDS, dayKey, dailySeed, nextStreak, resultMessage, isFever, FEVER_COMBO, NIGHT_COMBO, moodOf, cheerFor, watchFrames, boardForLayout,
+    paceOf, packPace, unpackPace, goalText, wholeNumber, openVarieties, nextVariety, ledUntil, VARIETY_NEEDS, dayKey, dailySeed, countDay, welcomeText, TIER_NEEDS, tierOf, nextTier, packKeep, unpackKeep, mergeKeep, resultMessage, isFever, FEVER_COMBO, NIGHT_COMBO, moodOf, cheerFor, watchFrames, boardForLayout,
 } = window.AppleBurstRules;
 // 게임판의 줄과 칸. 화면을 눕히거나 세우면 screen.js가 바꾼다.
 let ROWS = MOBILE_BOARD.rows, COLS = MOBILE_BOARD.cols;
 
 const DEFAULT_TIME = 120, INTRO_MS = 620, RESULT_LOCK_MS = 450, HINT_AFTER_MS = 7000;
 const DEFAULT_NICK = "플레이어", MAX_NICK = 12;
-const GOLD_KEY = 'apple_gold_total', VARIETY_KEY = 'apple_variety', STREAK_KEY = 'apple_daily_streak';
+const GOLD_KEY = 'apple_gold_total', VARIETY_KEY = 'apple_variety', DAYS_KEY = 'apple_daily_streak';
+const ROUNDS_KEY = 'apple_rounds', LAST_KEY = 'apple_last', INVITED_KEY = 'apple_keep_invited';
 const TUTORIAL_KEY = `apple_tutorial_seen_v${SCORE_VERSION}`;
 
 /* 황금 사과를 모으면 열리는 품종. 껍질, 숫자, 난좌, 과즙 색이 함께 바뀐다. 색은 렌더러가 쓰는 선형 값이다. */
@@ -51,6 +52,9 @@ const store = {
     remove(key) {
         this.memory.delete(key);
         try { localStorage.removeItem(key); } catch(error) { /* 지울 것이 없다. */ }
+    },
+    json(key) {
+        try { return JSON.parse(this.get(key)); } catch(error) { return null; }
     },
     keys() {
         try { return Object.keys(localStorage); } catch(error) { return []; }

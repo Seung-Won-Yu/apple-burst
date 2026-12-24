@@ -137,7 +137,7 @@ const Pile = {
         this.clear();
         this.width = width; this.floor = floor; this.time = 0; this.from = from;
         const cap = width >= 900 ? 58 : 34;
-        this.r = clamp(Math.sqrt(width * height * 0.60 / (Math.PI * Math.max(1, count))), 9, cap);
+        this.r = clamp(Math.sqrt(width * height * 0.60 / (Math.PI * Math.max(1, count))), 7, cap);
         Art.bakeRolls(this.r * dpr);
         this.waiting = count; this.onLand = onLand; this.gold = gold; this.total = count;
         this.spawnEvery = clamp(1.25 / Math.max(1, count), 0.008, 0.09); this.spawnClock = 0; this.quiet = 0;

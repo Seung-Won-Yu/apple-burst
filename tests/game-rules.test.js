@@ -41,7 +41,14 @@ const {
     ledUntil,
     dayKey,
     dailySeed,
-    nextStreak,
+    countDay,
+    welcomeText,
+    TIER_NEEDS,
+    tierOf,
+    nextTier,
+    packKeep,
+    unpackKeep,
+    mergeKeep,
     resultMessage,
     goldCount,
     isFever,
@@ -229,12 +236,57 @@ test('오늘의 상자는 날짜마다 다르고 같은 날에는 누구에게�
     assert.equal(new Set(seeds).size, 400);
 });
 
-test('연속 도전은 하루도 거르지 않아야 이어진다', () => {
-    const first = nextStreak(null, '2026-12-31');
-    assert.deepEqual(first, { day: '2026-12-31', streak: 1 });
-    assert.deepEqual(nextStreak(first, '2026-12-31'), first);
-    assert.deepEqual(nextStreak(first, '2027-01-01'), { day: '2027-01-01', streak: 2 });
-    assert.deepEqual(nextStreak({ day: '2026-12-29', streak: 9 }, '2026-12-31'), { day: '2026-12-31', streak: 1 });
+test('오늘의 상자는 오래 쉬어도 센 날이 줄지 않는다', () => {
+    const first = countDay(null, '2026-12-31');
+    assert.deepEqual(first, { day: '2026-12-31', count: 1 });
+    assert.deepEqual(countDay(first, '2026-12-31'), first);
+    assert.deepEqual(countDay(first, '2027-03-02'), { day: '2027-03-02', count: 2 });
+    // 연속으로 세던 때 저장한 값에서 이어 센다.
+    assert.deepEqual(countDay({ day: '2026-12-29', streak: 9 }, '2026-12-31'), { day: '2026-12-31', count: 10 });
+    assert.deepEqual(countDay({ day: '2026-12-31', streak: 3 }, '2026-12-31'), { day: '2026-12-31', count: 3 });
+});
+
+test('다시 온 날에는 얼마 만인지와 지난 점수를 알려 준다', () => {
+    const hello = (day, score = 62) => welcomeText({ day, score }, '2027-03-31');
+    assert.equal(hello('2027-03-31'), '');
+    assert.equal(hello('2027-04-02'), '', '기기 날짜를 뒤로 돌린 경우');
+    assert.equal(hello('2027-03-30'), '지난번엔 62개 땄어요');
+    assert.equal(hello('2027-03-28'), '3일 만이에요. 지난번엔 62개 땄어요');
+    assert.match(hello('2027-03-24'), /^일주일 만/);
+    assert.match(hello('2027-03-10'), /^3주 만/);
+    assert.match(hello('2027-02-20'), /^한 달 만/);
+    assert.match(hello('2026-12-31'), /^3달 만/);
+    assert.match(hello('2026-04-02'), /^11달 만/);
+    assert.match(hello('2025-01-01'), /^2년 만/);
+    for(const broken of [null, {}, { day: 'x', score: 5 }, { day: '2027-03-01', score: 'x' }]) assert.equal(welcomeText(broken, '2027-03-31'), '');
+});
+
+test('딴 개수에 단계 이름이 붙고 60초 판은 기준이 낮다', () => {
+    assert.deepEqual([0, 39, 40, 70, 100, 130, 170].map((score) => tierOf(score, 120)), ['', '', '일꾼', '솜씨꾼', '달인', '명인', '명인']);
+    assert.equal(tierOf(60, 60), '달인');
+    assert.deepEqual(nextTier(96, 120), { name: '달인', left: 4 });
+    assert.equal(nextTier(130, 120), null);
+    for(const needs of Object.values(TIER_NEEDS)) assert.deepEqual(needs, [...needs].sort((a, b) => a - b));
+});
+
+test('기록 링크는 그대로 되살아나고 망가진 링크는 읽지 않는다', () => {
+    const empty = { best: 0, clear: 0, pace: null };
+    const mine = { gold: 23, days: 12, variety: 1, records: [{ best: 96, clear: 0, pace: paceOf([{ at: 3, score: 96 }], 120) }, { best: 41, clear: 0, pace: null }, { best: 170, clear: 97.34, pace: null }, empty] };
+    const link = `내 기록이에요 https://example.test/apple/#keep=${packKeep(mine)}`;
+    assert.deepEqual(unpackKeep(link), mine);
+    assert.deepEqual(unpackKeep(`${link} 라고 보냈어요`), mine);
+    for(let cut = 1; cut < 30; cut++) assert.equal(unpackKeep(link.slice(0, -cut)), null, `${cut}자 잘림`);
+    assert.equal(unpackKeep(link.replace(/keep=9_n/, 'keep=9_z')), null);
+    for(const text of ['', null, 'https://example.test/', '#keep=', '#keep=abc_1234']) assert.equal(unpackKeep(text), null);
+});
+
+test('기록을 가져와도 지금 기록보다 낮아지지 않는다', () => {
+    const slot = (best, clear = 0) => ({ best, clear, pace: null });
+    const data = (gold, days, variety, ...records) => ({ gold, days, variety, records });
+    const mine = data(20, 3, 1, slot(90), slot(30), slot(170, 100), slot(0)), theirs = data(5, 8, 2, slot(80), slot(44), slot(170, 90), slot(10));
+    assert.deepEqual(mergeKeep(mine, theirs), { changed: true, ...data(20, 8, 1, slot(90), slot(44), slot(170, 90), slot(10)) });
+    assert.equal(mergeKeep(mine, mine).changed, false);
+    assert.equal(mergeKeep(mine, data(0, 0, 0, slot(10), slot(10), slot(170, 110), slot(0))).changed, false);
 });
 
 test('모두 따면 걸린 시간을 알려 준다', () => {
@@ -273,16 +325,18 @@ test('연속이 이어지면 낮에서 노을, 밤으로 바뀐다', () => {
 });
 
 test('크게 외치는 말은 한 번에 하나이고 모두 나올 수 있다', () => {
-    const cheer = (score, points, combo = 1, target = 0) => cheerFor({ score, points, combo, target });
-    assert.deepEqual(cheer(51, 2), { kind: 'mile', count: 50 });
-    assert.deepEqual(cheer(31, 2), { kind: 'mile', count: 30 });
-    assert.equal(cheer(31, 2, 1, 80), null, '50개를 넘어 본 사람에게는 30개를 외치지 않는다');
+    const cheer = (score, points, combo = 1, target = 0, more = {}) => cheerFor({ score, points, combo, target, ...more });
+    assert.deepEqual(cheer(41, 2), { kind: 'mile', count: 40, name: '일꾼' });
+    assert.deepEqual(cheer(41, 2, 1, 80), { kind: 'mile', count: 40, name: '' }, '이미 얻은 이름은 다시 부르지 않는다');
+    assert.deepEqual(cheer(20, 2, 1, 0, { seconds: 60 }), { kind: 'mile', count: 20, name: '일꾼' });
+    assert.deepEqual(cheer(100, 2, 1, 120, { peak: 88 }), { kind: 'mile', count: 100, name: '달인' }, '친구 기록이 아니라 내 최고점으로 본다');
+    assert.deepEqual(cheer(151, 2), { kind: 'mile', count: 150, name: '' });
     assert.deepEqual(cheer(160, 2), { kind: 'left', count: 10 });
     assert.deepEqual(cheer(163, 5), { kind: 'left', count: 7 });
     assert.deepEqual(cheer(24, 2, 10), { kind: 'combo', count: 10 });
     assert.deepEqual(cheer(51, 2, 10, 50), { kind: 'record' });
     assert.equal(cheer(53, 2, 1, 50), null);
-    assert.equal(cheer(50, 0, 0, 50)?.kind, undefined);
+    assert.equal(cheer(40, 0, 0, 40)?.kind, undefined);
     assert.equal(cheer(170, 2), null);
     assert.equal(cheer(2, 2), null);
 });
@@ -353,7 +407,7 @@ test('화면 코드가 찾는 규칙, 요소, 함수가 모두 있다', () => {
     assert.deepEqual(wanted.filter((name) => rules[name] === undefined), []);
     const ids = [...new Set([...code.matchAll(/\$\('([\w-]+)'\)/g)].map((match) => match[1]))];
     assert.deepEqual(ids.filter((id) => !index.includes(`id="${id}"`)), []);
-    const inGame = scripts.filter((file) => /js\/(game|input|screen|board|draw|sound|records)\.js$/.test(file)).map(read).join('\n');
+    const inGame = scripts.filter((file) => /js\/(game|input|screen|board|draw|sound|records|keep)\.js$/.test(file)).map(read).join('\n');
     const calls = [...new Set([...inGame.matchAll(/(?:Game|this)\.(\w+)\(/g)].map((match) => match[1]))];
     // Music도 같은 파일에 있어 함께 본다.
     assert.deepEqual(calls.filter((name) => !new RegExp(`^    (?:async )?${name}\\(`, 'm').test(inGame)), []);
@@ -363,7 +417,7 @@ test('스크립트를 쓰는 순서대로 부른다', () => {
     const at = (name) => scripts.indexOf(name === 'game-rules' ? 'game-rules.js' : `assets/js/${name}.js`);
     assert.ok(at('game-rules') === 0 && at('core') > 0);
     for(const name of ['art', 'effects', 'game']) assert.ok(at('core') < at(name), name);
-    for(const name of ['input', 'screen', 'board', 'draw', 'sound', 'records']) assert.ok(at('game') < at(name), name);
+    for(const name of ['input', 'screen', 'board', 'draw', 'sound', 'records', 'keep']) assert.ok(at('game') < at(name), name);
 });
 
 test('배포할 때는 스크립트를 모두 한 파일에 담는다', () => {

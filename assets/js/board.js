@@ -72,11 +72,11 @@ Object.assign(Game, {
             Fx.text(`+${points}`, rect.x + rect.w / 2, rect.y + rect.h / 2, size, color);
             this.ringOut = { rect, tone: 'exact', age: 0 };
             this.addWave(rect.x + rect.w / 2, rect.y + rect.h / 2, 0.42 + points * 0.12 + (fever ? 0.3 : 0), points >= 4 ? 0 : points * 1.6 + (fever ? 2.5 : 0));
-            const rival = this.rival(), cheer = cheerFor({ score: this.score, points, combo: this.combo, target: rival ? rival.score : this.startingBest });
+            const rival = this.rival(), cheer = cheerFor({ score: this.score, points, combo: this.combo, target: rival ? rival.score : this.startingBest, peak: this.startingPeak, seconds: this.modeTime });
             if(cheer?.kind === 'record') {
                 this.bump($('hud-goal'), 1.35);
                 this.callout(rival ? rival.beaten : "새 기록!", rival ? 0.62 : 1, "best");
-            } else if(cheer) this.callout(...{ mile: [`${cheer.count}개!`], left: [`${cheer.count}개 남았어요!`, 0.72], combo: [`${cheer.count}번 연속!`, 0.84] }[cheer.kind]);
+            } else if(cheer) this.callout(...{ mile: [this.mileText(cheer)], left: [`${cheer.count}개 남았어요!`, 0.72], combo: [`${cheer.count}번 연속!`, 0.84] }[cheer.kind]);
             this.showCombo();
             this.playSound("hit", { points, combo: this.combo });
             this.haptic(bigPop ? "big" : "hit");
@@ -138,12 +138,15 @@ Object.assign(Game, {
 
     // 자주 나오는 글자. 첫 화면에서 미리 그려 둔다.
     commonLabels() {
-        const shouts = [["10번 연속!", 0.84], ["50개!", 1], ["새 기록!", 1], ["100개!", 1], ["20번 연속!", 0.84], ["150개!", 1]];
+        const peak = this.getPeak(), miles = TIER_NEEDS[this.modeTime].map((count) => [this.mileText({ count, name: count > peak ? tierOf(count, this.modeTime) : '' }), 1]);
+        const shouts = [["10번 연속!", 0.84], ["새 기록!", 1], ["20번 연속!", 0.84], ...miles];
         return [
             ...[2, 3, 4, 5].map((points) => () => Fx.label(`+${points}`, ...this.pointsLook(isBigPop(points)))),
             ...shouts.map(([text, scale]) => () => Fx.label(text, this.calloutSize(text, scale), '#ffd24a')),
         ];
     },
+
+    mileText({ count, name }) { return name ? `${count}개 ${name}!` : `${count}개!`; },
 
     // 이름이 긴 친구를 넘어도 판 밖으로 나가지 않게 맞춘다.
     calloutSize(text, scale) {

@@ -1,6 +1,8 @@
 'use strict';
 
 /* 모드, 기록, 품종, 도전장 */
+function recordKey(kind, layout, mode) { return `apple_${kind}_v${SCORE_VERSION}_${layout}_${mode}`; }
+
 Object.assign(Game, {
     setMode(mode, remember = true) {
         this.mode = ["daily", "rush"].includes(mode) ? mode : "classic";
@@ -21,10 +23,17 @@ Object.assign(Game, {
     updateBest() {
         const best = this.getLocalBest();
         const clear = this.getLocalClear();
-        $('best-value').textContent = clear ? `모두 따기 ${clear.toFixed(1)}초` : best ? `${BOX_SIZE}개 중 ${best}개` : "아직 없어요";
-        const streak = this.mode === "daily" ? this.getStreak() : 0;
-        $('best-label').textContent = this.mode !== "daily" ? "내 최고 기록" : streak > 1 ? `오늘 기록 · ${streak}일째` : "오늘 기록";
-        const waiting = store.get(TUTORIAL_KEY) === "1" && this.readStreak()?.day !== this.day;
+        $('best-value').textContent = clear ? `모두 따기 ${clear.toFixed(1)}초` : best ? `${tierOf(best, this.modeTime) || `${BOX_SIZE}개 중`} ${best}개` : "아직 없어요";
+        const box = countDay(store.json(DAYS_KEY), this.day).count;
+        $('best-label').textContent = this.mode !== "daily" ? "내 최고 기록" : box > 1 ? `오늘 기록 · ${box}번째` : "오늘 기록";
+        // 홈 화면에 새로 추가한 앱은 비어 있으므로 가져오기를 먼저 보여 준다.
+        const kept = this.hasRecord();
+        $('keep-button').textContent = kept ? "지키기" : "가져오기";
+        $('keep-button').hidden = !kept && !HOME_APP;
+        const welcome = this.rival() ? '' : welcomeText(store.json(LAST_KEY), this.day);
+        $('welcome').textContent = welcome;
+        $('welcome').hidden = !welcome;
+        const waiting = store.get(TUTORIAL_KEY) === "1" && store.json(DAYS_KEY)?.day !== this.day;
         $('mode-daily').classList.toggle('fresh', waiting);
         $('mode-daily').setAttribute('aria-label', waiting ? "오늘의 상자, 아직 안 했어요" : "오늘의 상자");
         this.updateVarieties();
@@ -33,7 +42,7 @@ Object.assign(Game, {
 
     getRecordKey(kind) {
         // 오늘의 상자는 날마다 다른 판이라 기록도 날짜별로 둔다.
-        return `apple_${kind}_v${SCORE_VERSION}_${this.getLayoutKey()}_${this.mode === "daily" ? `daily-${this.day}` : this.mode}`;
+        return recordKey(kind, this.getLayoutKey(), this.mode === "daily" ? `daily-${this.day}` : this.mode);
     },
 
     getLayoutKey() {
@@ -50,19 +59,23 @@ Object.assign(Game, {
 
     getLocalPace() { return unpackPace(store.get(this.getRecordKey("pace"))); },
 
-    readStreak() {
-        try { return JSON.parse(store.get(STREAK_KEY)); } catch(error) { return null; }
+    // 단계 이름을 처음 얻는지 볼 때 쓰는 내 최고점. 날마다 새로 시작하는 오늘의 상자는 120초 기록도 함께 본다.
+    getPeak() {
+        return Math.max(this.getLocalBest(), this.mode === "daily" ? wholeNumber(store.get(recordKey("best", this.getLayoutKey(), "classic")), BOX_SIZE) : 0);
     },
 
-    // 오늘까지 이어진 연속 도전. 어제도 오늘도 안 했으면 0.
-    getStreak() {
-        const record = this.readStreak();
-        if(!record?.day) return 0;
-        return wholeNumber(record.day === this.day ? record.streak : nextStreak(record, this.day).streak - 1);
+    // 지금까지 오늘의 상자를 한 날 수
+    getDays() {
+        const record = store.json(DAYS_KEY);
+        return record ? countDay(record, record.day).count : 0;
     },
 
-    keepStreak() {
-        store.set(STREAK_KEY, JSON.stringify(nextStreak(this.readStreak(), this.day)));
+    // 한 판을 끝까지 했을 때 남기는 것. 다음에 왔을 때 인사에 쓴다.
+    keepRound() {
+        if(this.mode === "daily") store.set(DAYS_KEY, JSON.stringify(countDay(store.json(DAYS_KEY), this.day)));
+        if(!this.score) return;
+        store.set(LAST_KEY, JSON.stringify({ day: this.day, score: this.score }));
+        store.set(ROUNDS_KEY, wholeNumber(store.get(ROUNDS_KEY)) + 1);
     },
 
     // 지난 날의 '오늘의 상자' 기록은 다시 볼 일이 없어 지운다.
@@ -177,18 +190,22 @@ Object.assign(Game, {
     },
 
     share() {
+        const tier = tierOf(this.score, this.modeTime);
         const text = this.clearTime ? `사과 팡팡에서 170개를 ${this.clearTime.toFixed(1)}초에 모두 땄어요. 같은 판으로 붙어 볼래요?`
-            : `사과 팡팡 ${this.mode === "daily" ? "오늘의 상자에서" : `${this.getModeLabel()} 동안`} ${this.score}개 땄어요. 같은 판으로 붙어 볼래요?`;
-        const message = `${text} ${this.buildShareUrl()}`;
-        const copy = () => navigator.clipboard?.writeText(message)
-            .then(() => this.showToast("도전장을 복사했어요"))
-            .catch(() => window.prompt("도전장을 복사해 주세요", message));
+            : `사과 팡팡 ${this.mode === "daily" ? "오늘의 상자에서" : `${this.getModeLabel()} 동안`} ${this.score}개 땄어요.${tier ? ` ${tier}이에요.` : ''} 같은 판으로 붙어 볼래요?`;
+        this.sendLink(`${text} ${this.buildShareUrl()}`, "도전장을 복사했어요");
+    },
+
+    // 공유 창이 없거나 열리지 않으면 복사한다.
+    sendLink(message, copied) {
+        const byHand = () => window.prompt("아래 글을 복사해 주세요", message);
+        const copy = () => navigator.clipboard?.writeText(message).then(() => this.showToast(copied)).catch(byHand);
         if(navigator.share) {
             navigator.share({ title: '사과 팡팡', text: message }).catch((error) => {
                 // 공유 창을 그냥 닫은 것은 복사하지 않는다.
                 if(error?.name !== "AbortError") copy();
             });
         } else if(navigator.clipboard) copy();
-        else window.prompt("도전장을 복사해 주세요", message);
+        else byHand();
     },
 });

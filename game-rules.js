@@ -4,8 +4,10 @@
     const DRAG_SLACK = 0.2;
     const FEVER_COMBO = 5;
     const NIGHT_COMBO = 10;
-    const MILESTONES = [50, 100, 150];
-    const FIRST_MILESTONE = 30;
+    // 점수에 붙는 이름과 필요한 개수. 60초 판은 딸 시간이 절반이라 기준도 낮다. 점수 계산에는 영향이 없다.
+    const TIER_NAMES = Object.freeze(['일꾼', '솜씨꾼', '달인', '명인']);
+    const TIER_NEEDS = Object.freeze({ 60: [20, 40, 60, 80], 120: [40, 70, 100, 130] });
+    const LAST_MILESTONE = 150;
     const LAST_APPLES = 10;
     const GOLD_PER_CELLS = 36;
     const PACE_STEP = 5;
@@ -282,18 +284,72 @@
         return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((part) => String(part).padStart(2, '0')).join('-');
     }
 
-    function dailySeed(day) {
+    function hashText(text) {
         let hash = 2166136261;
-        for(const char of `apple ${day}`) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
+        for(const char of text) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
         return hash >>> 0;
     }
 
-    // 어제에 이어 오늘도 했으면 하루 늘어난다. 하루라도 거르면 1부터 다시 센다.
-    function nextStreak(record, day) {
-        if(record?.day === day) return record;
-        const [year, month, date] = day.split('-').map(Number);
-        const kept = record?.day === dayKey(new Date(year, month - 1, date - 1));
-        return { day, streak: kept ? record.streak + 1 : 1 };
+    function dailySeed(day) { return hashText(`apple ${day}`); }
+
+    // 오늘의 상자를 며칠 했는지. 오래 쉬어도 줄지 않는다. streak은 연속으로 세던 때 저장한 값이다.
+    function countDay(record, day) {
+        const before = wholeNumber(record?.count) || wholeNumber(record?.streak);
+        return { day, count: Math.max(1, before + (record?.day === day ? 0 : 1)) };
+    }
+
+    // 다시 온 날의 인사. 같은 날에는 아무 말도 하지 않는다.
+    function welcomeText(last, day) {
+        const score = wholeNumber(last?.score, BOX_SIZE);
+        const days = Math.round((Date.parse(day) - Date.parse(last?.day)) / 86400000);
+        if(!score || !(days >= 1)) return '';
+        const away = days < 2 ? '' : days < 7 ? `${days}일` : days < 14 ? '일주일' : days < 30 ? `${Math.floor(days / 7)}주`
+            : days < 60 ? '한 달' : days < 365 ? `${Math.min(11, Math.floor(days / 30))}달` : `${Math.floor(days / 365)}년`;
+        return `${away ? `${away} 만이에요. ` : ''}지난번엔 ${score}개 땄어요`;
+    }
+
+    function tierOf(score, seconds) {
+        const at = TIER_NEEDS[seconds].filter((need) => score >= need).length;
+        return at ? TIER_NAMES[at - 1] : '';
+    }
+
+    function nextTier(score, seconds) {
+        const at = TIER_NEEDS[seconds].findIndex((need) => score < need);
+        return at < 0 ? null : { name: TIER_NAMES[at], left: TIER_NEEDS[seconds][at] - score };
+    }
+
+    // 기록을 링크 하나에 담는다. records는 { best, clear, pace } 네 칸이고 순서는 keep.js의 KEEP_SLOTS와 같다.
+    function packKeep({ gold, days, variety, records }) {
+        const code = (number) => Math.round(number).toString(36);
+        const body = [SCORE_VERSION, gold, days, variety].map(code)
+            .concat(records.map(({ best, clear, pace }) => best ? `${code(best)}.${code(clear * 100)}.${pace ? packPace(pace) : ''}` : '0')).join('_');
+        return `${body}_${checkCode(body)}`;
+    }
+
+    function checkCode(body) { return hashText(body).toString(36).padStart(4, '0').slice(-4); }
+
+    // 붙여 넣은 글에서 기록을 찾아 읽는다. 잘렸거나 값이 이상하면 null.
+    function unpackKeep(text) {
+        const found = /[#&?]keep=([0-9a-z._]+)/.exec(text || '')?.[1] || '', cut = found.lastIndexOf('_');
+        const body = found.slice(0, cut), parts = body.split('_'), number = (part) => Number.parseInt(part, 36);
+        if(cut < 1 || found.slice(cut + 1) !== checkCode(body) || parts.length !== 8 || number(parts[0]) !== SCORE_VERSION) return null;
+        const records = parts.slice(4).map((part) => {
+            const [best, clear, pace] = part.split('.'), score = wholeNumber(number(best), BOX_SIZE), time = number(clear) / 100;
+            return { best: score, clear: score === BOX_SIZE && time > 0 && time <= 120 ? time : 0, pace: score ? unpackPace(pace, score) : null };
+        });
+        return { gold: wholeNumber(number(parts[1]), 99999), days: wholeNumber(number(parts[2]), 99999), variety: wholeNumber(number(parts[3]), VARIETY_NEEDS.length - 1), records };
+    }
+
+    // 두 기록 가운데 높은 쪽만 남긴다. 바뀔 것이 없으면 changed가 false다.
+    function mergeKeep(mine, theirs) {
+        const wins = (a, b) => a.best > b.best || (a.best === b.best && a.clear > 0 && (!b.clear || a.clear < b.clear));
+        const won = mine.records.map((record, i) => wins(theirs.records[i], record));
+        return {
+            changed: won.includes(true) || theirs.gold > mine.gold || theirs.days > mine.days,
+            gold: Math.max(mine.gold, theirs.gold), days: Math.max(mine.days, theirs.days),
+            variety: mine.gold ? mine.variety : theirs.variety,
+            records: mine.records.map((record, i) => won[i] ? theirs.records[i] : record),
+        };
     }
 
     // 5초마다의 점수. 최고 기록이나 친구 기록과 같은 시점을 비교한다.
@@ -377,12 +433,12 @@
     }
 
     // 방금 딴 것으로 크게 외칠 일. 겹치면 앞선 것 하나만 외친다.
-    function cheerFor({ score, points, combo, target = 0 }) {
+    function cheerFor({ score, points, combo, target = 0, seconds = 120, peak = target }) {
         const before = score - points, left = BOX_SIZE - score;
-        // 아직 50개를 못 넘어 본 사람에게는 30개에서도 외친다.
-        const mile = (target < 50 ? [FIRST_MILESTONE, ...MILESTONES] : MILESTONES).find((count) => before < count && score >= count);
+        const mile = [...TIER_NEEDS[seconds], LAST_MILESTONE].find((count) => before < count && score >= count);
         if(target > 0 && before <= target && score > target) return { kind: 'record' };
-        if(mile) return { kind: 'mile', count: mile };
+        // 이름은 처음 오른 단계에서만 부른다.
+        if(mile) return { kind: 'mile', count: mile, name: mile > peak && mile < LAST_MILESTONE ? tierOf(mile, seconds) : '' };
         if(left > 0 && left <= LAST_APPLES && left + points > LAST_APPLES) return { kind: 'left', count: left };
         if(combo > 0 && combo % NIGHT_COMBO === 0) return { kind: 'combo', count: combo };
         return null;
@@ -425,12 +481,19 @@
         goalText,
         BOX_SIZE,
         VARIETY_NEEDS,
+        TIER_NEEDS,
         openVarieties,
         nextVariety,
         ledUntil,
         dayKey,
         dailySeed,
-        nextStreak,
+        countDay,
+        welcomeText,
+        tierOf,
+        nextTier,
+        packKeep,
+        unpackKeep,
+        mergeKeep,
         resultMessage,
         goldCount,
         isFever,

@@ -12,6 +12,13 @@ const ACTIONS = {
     sound: () => Game.toggleSound(),
     music: () => Game.toggleMusic(),
     mode: (button) => Game.setMode(button.dataset.mode),
+    keep: () => Game.openKeep(),
+    closeKeep: () => Game.closeKeep(),
+    pasteKeep: () => Game.openKeep("paste"),
+    sendKeep: () => Game.sendKeep(),
+    readKeep: () => Game.readKeepInput(),
+    takeKeep: () => Game.takeKeep(),
+    addHome: () => Game.addHome(),
 };
 
 Object.assign(Game, {
@@ -30,6 +37,10 @@ Object.assign(Game, {
             const button = e.target.closest?.('[data-do]');
             if(button) ACTIONS[button.dataset.do](button);
         });
+        // 열려 있는 탭에서 기록 링크를 열면 새로고침 없이 # 뒤만 바뀐다.
+        window.addEventListener('hashchange', () => { if(this.phase === "start") this.openKeepLink(); });
+        // 안드로이드 크롬은 이 신호가 있을 때만 홈 화면에 추가하는 창을 띄울 수 있다.
+        window.addEventListener('beforeinstallprompt', (e) => { if(!this.isTouchDevice()) return; e.preventDefault(); this.installPrompt = e; });
         document.addEventListener('keydown', (e) => this.onKey(e));
         document.addEventListener('keydown', () => { this.usingKeys = true; }, true);
         document.addEventListener('pointerdown', () => { this.usingKeys = false; }, true);
@@ -51,6 +62,11 @@ Object.assign(Game, {
     },
 
     onKey(e) {
+        if(!$('screen-keep').hidden) {
+            if(e.key === 'Escape') this.closeKeep();
+            else if(e.key === 'Enter' && e.target === $('keep-input') && !e.isComposing) this.readKeepInput();
+            return;
+        }
         if(e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey) return;
         // 한글 자판에서는 P가 'ㅔ'로 들어온다. 그때는 자판 위치로 읽는다.
         const typed = e.key.toLowerCase(), key = /^[a-z]$/.test(typed) ? typed : { KeyP: 'p', KeyM: 'm', KeyR: 'r' }[e.code] || typed;
@@ -97,7 +113,7 @@ Object.assign(Game, {
     say(text) { $('board-spoken').textContent = text; },
 
     onDown(e) {
-        if(this.pointerId !== null || e.button > 0 || e.target.closest('button, input, .sheet, .online-panel')) return;
+        if(this.pointerId !== null || e.button > 0 || !$('screen-keep').hidden || e.target.closest('button, input, .sheet, .online-panel')) return;
         const { clientX: x, clientY: y } = e;
         let taken = false;
         if(this.phase === "start" && this.hitsHero(x, y)) {

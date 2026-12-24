@@ -30,6 +30,7 @@
     <script defer src="assets/js/draw.js"></script>
     <script defer src="assets/js/sound.js"></script>
     <script defer src="assets/js/records.js"></script>
+    <script defer src="assets/js/keep.js"></script>
     <style>
         /* 글꼴은 화면에 쓰는 글자만 추린 Noto Sans KR 하나다. 굵기는 700과 900 둘만 쓴다. */
         @font-face { font-family: "Orchard Sans"; font-weight: 700; font-display: swap; src: url("assets/fonts/NotoSansKR-700.woff2") format("woff2"); }
@@ -149,9 +150,14 @@
         .title { font-size: var(--t-title); font-weight: 900; line-height: 1.1; letter-spacing: -0.02em; }
         .lead { margin-top: 8px; color: var(--muted); text-wrap: pretty; word-break: keep-all; }
         .challenge { margin-top: 8px; color: var(--red); word-break: keep-all; }
+        .welcome { margin-top: 8px; word-break: keep-all; }
         .hero-slot { flex: 1; min-height: 0; margin-inline: calc(var(--edge) * -1); }
         .best { display: flex; align-items: baseline; justify-content: space-between; padding-bottom: 12px; }
         .best span { color: var(--muted); }
+        /* 글자만 있는 작은 버튼. 보이는 크기는 그대로 두고 누르는 자리만 44px로 넓힌다. */
+        .text-btn { position: relative; align-self: flex-start; padding: 0; border: 0; background: none; color: var(--ink); font-size: var(--t-note); text-decoration: underline; text-underline-offset: 4px; white-space: nowrap; cursor: pointer; }
+        .text-btn::after { content: ""; position: absolute; inset: 50% -10px auto; height: 44px; transform: translateY(-50%); }
+        .best .text-btn { align-self: auto; margin: 0 auto 0 10px; }
         .mode-picker { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); margin-bottom: 8px; border-radius: var(--radius); background: var(--well); }
         .mode-picker::before {
             content: ""; position: absolute; inset: 4px auto 4px 4px; width: calc((100% - 8px) / 3); border-radius: 10px;
@@ -219,6 +225,19 @@
         .sheet .sound-row .icon-btn { margin-right: -12px; }
         .sheet .sound-row + .sound-row { margin-top: 0; }
 
+        /* 기록 지키기 */
+        #screen-keep { display: grid; place-items: center; background: rgba(22, 48, 31, 0.5); pointer-events: auto; }
+        #screen-keep h2 { margin-bottom: 8px; }
+        #screen-keep p, #screen-keep label { display: block; margin-bottom: 20px; color: var(--muted); word-break: keep-all; text-wrap: pretty; }
+        #screen-keep .btn { margin-top: 8px; }
+        #keep-found { margin: 12px 0; }
+        #keep-found div { display: flex; justify-content: space-between; }
+        #keep-found dt { color: var(--muted); }
+        #keep-found dd { margin: 0; font-variant-numeric: tabular-nums; }
+        #keep-input { display: block; width: 100%; height: var(--control); padding: 0 14px; border: 0; border-radius: var(--radius); background: var(--well); user-select: text; -webkit-user-select: text; -webkit-touch-callout: default; }
+        #screen-keep label { margin-bottom: 8px; }
+        #screen-keep #keep-error { margin: 8px 0 0; color: var(--red); }
+
         #time-up { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; pointer-events: none; }
         #time-up span { padding: 18px 32px 20px; border-radius: 22px; background: var(--page); box-shadow: 0 24px 60px -18px rgba(22, 48, 31, 0.5); font-size: var(--t-title); font-weight: 900; line-height: 1.1; letter-spacing: -0.02em; text-align: center; animation: stamp 0.34s var(--ease-out); }
         #time-up small { display: block; margin-top: 8px; font-size: var(--t-body); font-weight: 700; line-height: 1.4; letter-spacing: 0; color: var(--muted); }
@@ -231,6 +250,11 @@
         #res-score { display: block; margin: 4px 0 8px -0.04em; font-size: var(--t-score); font-weight: 900; line-height: 0.95; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
         #res-title { font-size: var(--t-body); font-weight: 700; color: var(--muted); }
         #res-message { word-break: keep-all; text-wrap: balance; }
+        /* 딴 개수에 붙는 단계 이름. 과일에 붙은 스티커처럼 사과가 다 쏟아진 뒤 찍힌다. */
+        #res-total { position: relative; white-space: nowrap; }
+        .sticker { position: absolute; left: 0; bottom: 100%; font-size: calc(var(--t-figure) * 0.6); letter-spacing: 0; padding: 0.4em 0.75em 0.45em; border-radius: 50%; background: #ffd24a; color: var(--ink); box-shadow: inset 0 0 0 2px #ffd24a, inset 0 0 0 3px rgba(22, 48, 31, 0.55), 0 2px 5px rgba(31, 56, 26, 0.28); font-weight: 900; line-height: 1.1; white-space: nowrap; transform: rotate(-7deg); animation: stick 0.3s var(--ease-out); }
+        @keyframes stick { from { opacity: 0; transform: scale(1.7) rotate(6deg); } }
+        #keep-invite { margin-top: 8px; font-size: var(--t-body); }
         #screen-result.record #res-score, #screen-result.record #res-message { color: var(--red); }
         .facts { display: flex; flex-wrap: wrap; gap: 0 10px; margin: 4px 0 0; color: var(--muted); }
         .facts div { display: flex; gap: 5px; }
@@ -246,7 +270,7 @@
         @keyframes rise { from { opacity: 0; transform: translateY(12px); } }
 
         #toast {
-            position: absolute; z-index: 4; left: 50%; top: var(--top); max-width: calc(100% - 32px); padding: 10px 18px; border-radius: 999px;
+            position: absolute; z-index: 4; left: 50%; top: 42%; max-width: calc(100% - 32px); padding: 10px 18px; border-radius: 999px;
             background: var(--ink); color: #f4f8ec; opacity: 0; transform: translate(-50%, -12px); pointer-events: none; white-space: nowrap;
             transition: opacity 0.16s ease-out, transform 0.24s var(--ease-out);
         }
@@ -273,6 +297,7 @@
             .orchard { padding-block: 4px 20px; }
             #screen-result { justify-content: flex-start; padding-top: clamp(28px, 7dvh, 72px); }
             .pile-slot { display: none; }
+            #toast { top: var(--top); }
             .time-track { height: 8px; border-radius: 4px; }
             #time-bar { border-radius: 4px; }
             .result-actions { display: flex; margin-top: 28px; }
@@ -322,10 +347,11 @@
             </button>
             <p class="lead">드래그로 묶은 숫자의 합이 10이면 터져요</p>
             <p id="challenge-banner" class="challenge" hidden></p>
+            <p id="welcome" class="welcome" hidden></p>
         </div>
         <div id="hero-slot" class="hero-slot" aria-hidden="true"></div>
         <div class="controls">
-            <p class="best"><span id="best-label">내 최고 기록</span><strong id="best-value">아직 없어요</strong></p>
+            <p class="best"><span id="best-label">내 최고 기록</span><button type="button" id="keep-button" class="text-btn" data-do="keep" hidden>지키기</button><strong id="best-value">아직 없어요</strong></p>
             <div class="orchard">
                 <p aria-live="polite"><strong id="variety-name">부사</strong><span id="variety-note"></span></p>
                 <div id="varieties" role="group" aria-label="사과 품종"></div>
@@ -387,7 +413,7 @@
 
     <section id="screen-result" class="screen" role="dialog" aria-modal="true" aria-labelledby="res-title" tabindex="-1" hidden>
         <h2 id="res-title">60초 동안 딴 사과</h2>
-        <div class="res-line"><strong id="res-score">0</strong><span id="res-total">/ 170</span></div>
+        <div class="res-line"><strong id="res-score">0</strong><span id="res-total">/ 170<b id="res-tier" class="sticker" hidden></b></span></div>
         <p id="res-message"></p>
         <dl class="facts">
             <div><dt>최고 연속</dt><dd id="res-combo">0번</dd></div>
@@ -395,12 +421,37 @@
             <div id="res-gold-row" hidden><dt>황금 사과</dt><dd id="res-gold">0개</dd></div>
         </dl>
         <p id="res-unlock" hidden><span class="seed" aria-hidden="true"></span><span></span></p>
+        <button type="button" id="keep-invite" class="text-btn" data-do="keep" hidden>내 기록 지키기</button>
         <p id="result-spoken" class="sr-only" role="status" aria-live="polite"></p>
         <div id="pile-slot" class="pile-slot" aria-hidden="true"></div>
         <div class="result-actions">
             <button type="button" id="retry-button" class="btn primary" data-do="start">60초 다시 하기</button>
             <button type="button" class="btn" data-do="lobby">모드 바꾸기</button>
             <button type="button" id="share-button" class="btn" data-do="share">도전장 보내기</button>
+        </div>
+    </section>
+
+    <section id="screen-keep" class="screen" role="dialog" aria-modal="true" aria-labelledby="keep-title" hidden>
+        <div class="sheet">
+            <h2 id="keep-title">기록 지키기</h2>
+            <div id="keep-save">
+                <p id="keep-why"></p>
+                <button type="button" id="keep-home" class="btn primary" data-do="addHome" hidden>홈 화면에 추가</button>
+                <button type="button" id="keep-send" class="btn" data-do="sendKeep">기록 링크 보내기</button>
+                <button type="button" class="btn" data-do="pasteKeep">기록 가져오기</button>
+            </div>
+            <div id="keep-paste" hidden>
+                <label for="keep-input">보내 둔 기록 링크를 붙여 넣어 주세요</label>
+                <input id="keep-input" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="keep-error">
+                <p id="keep-error" role="alert" hidden>기록을 읽지 못했어요. 링크 전체를 넣어 주세요.</p>
+                <button type="button" class="btn primary" data-do="readKeep">기록 읽기</button>
+            </div>
+            <div id="keep-take" hidden>
+                <dl id="keep-found"></dl>
+                <p>지금 기록보다 높은 것만 바뀌어요.</p>
+                <button type="button" class="btn primary" data-do="takeKeep">가져오기</button>
+            </div>
+            <button type="button" class="btn" data-do="closeKeep">닫기</button>
         </div>
     </section>
 
