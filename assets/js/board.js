@@ -45,7 +45,6 @@ Object.assign(Game, {
             if(bigPop) this.bigPops += 1;
             this.score += points;
             this.hits.push({ at: (now - this.introEndsAt) / 1000, score: this.score });
-            this.cleared += sel.items.length;
             // 드래그를 시작한 쪽부터 차례로 터진다.
             const step = Math.min(34, 170 / sel.items.length);
             const fever = isFever(this.combo);
@@ -61,15 +60,11 @@ Object.assign(Game, {
             this.addWave(rect.x + rect.w / 2, rect.y + rect.h / 2, 0.42 + points * 0.12 + (fever ? 0.3 : 0), points >= 4 ? 0 : points * 1.6 + (fever ? 2.5 : 0));
             // 네 개 이상은 터지는 순간 그림만 잠깐 멈춰 무게를 준다. 입력은 멈추지 않는다.
             if(points >= 4 && !reducedMotion.matches) this.freeze = { from: now + 60, to: now + 60 + Math.min(110, points * 18) };
-            // 한 번에 하나만 외친다. 기록을 넘는 순간이 가장 먼저다.
-            const left = BOX_SIZE - this.cleared, rival = this.rival(), target = rival ? rival.score : this.startingBest;
-            if(!this.recordShown && target > 0 && this.score > target) {
-                this.recordShown = true;
+            const rival = this.rival(), cheer = cheerFor({ score: this.score, points, combo: this.combo, target: rival ? rival.score : this.startingBest });
+            if(cheer?.kind === 'record') {
                 this.bump($('hud-goal'), 1.35);
                 this.callout(rival ? rival.beaten : "새 기록!", rival ? 0.62 : 1, "best");
-            } else if(Math.floor(this.score / MILESTONE) > Math.floor((this.score - points) / MILESTONE)) this.callout(`${Math.floor(this.score / MILESTONE) * MILESTONE}개!`);
-            else if(left && left <= LAST_APPLES && left + sel.items.length > LAST_APPLES) this.callout(`${left}개 남았어요!`, 0.72);
-            else if(this.combo % NIGHT_COMBO === 0) this.callout(`${this.combo}번 연속!`, 0.84);
+            } else if(cheer) this.callout(...{ mile: [`${cheer.count}개!`], left: [`${cheer.count}개 남았어요!`, 0.72], combo: [`${cheer.count}번 연속!`, 0.84] }[cheer.kind]);
             if(this.tutorial) { this.tutorial = null; store.set(TUTORIAL_KEY, "1"); }
             this.showCombo();
             this.playSound("hit", { points, combo: this.combo });
@@ -160,6 +155,8 @@ Object.assign(Game, {
 
     // 더 만들 10이 없으면 상자를 흔들어 남은 사과의 자리를 바꾼다. 새 사과는 들어오지 않는다.
     shake() {
+        // 막 딴 사과가 아직 터지기 전이면 먼저 터뜨린다. 그냥 옮기면 황금 사과가 자리에 채워지지 않는다.
+        this.grid.forEach((row, r) => row.forEach((apple, c) => { if(apple.removed && !apple.gone) this.burst(apple, r, c); }));
         const b = this.board, rest = [];
         this.grid.forEach((row, r) => row.forEach((apple, c) => { if(!apple.removed) rest.push({ apple, r, c }); }));
         const spots = shakeBox(rest.map(({ apple }) => apple.val), rest.map(({ r, c }) => ({ r, c })), { rows: ROWS, cols: COLS });

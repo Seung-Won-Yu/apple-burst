@@ -6,9 +6,9 @@ const Game = {
     phase: "start", cursor: null, active: false, paused: false, desktopLayout: false, wideBoard: false,
     dpr: 1, vw: 0, vh: 0, board: { x: 0, y: 0, w: 0, h: 0, cell: 0, pad: 0 },
     score: 0, time: DEFAULT_TIME, mode: "classic", modeTime: DEFAULT_TIME,
-    cleared: 0, gold: 0, goldShown: 0, goldTotal: 0, goldSlot: null, shakes: 0, combo: 0, maxCombo: 0, lastHitAt: 0, bigPops: 0, biggestPop: 0,
+    gold: 0, goldShown: 0, goldTotal: 0, goldSlot: null, shakes: 0, combo: 0, maxCombo: 0, lastHitAt: 0, bigPops: 0, biggestPop: 0,
     introEndsAt: 0, roundEndsAt: 0, pausedAt: 0, timer: null, startingBest: 0, startingClear: 0, startingPace: null, hits: [], seed: 0, clearTime: 0, lastActAt: 0, day: '', roundLayout: '', opened: null, growing: null, varietyTimer: null, restAt: 0, restStale: true, freeze: null, missed: null, challenge: null, challengePlayed: false,
-    grid: [], waves: [], hover: null, recordShown: false, drag: null, ring: null, ringOut: null, tutorial: null,
+    grid: [], waves: [], hover: null, drag: null, ring: null, ringOut: null, tutorial: null,
     hero: { yaw: 0, pitch: 0, vyaw: 0, vpitch: 0, tyaw: 0, tpitch: 0, squash: 0, vsquash: 0, turn: 0, shown: false, drag: null, quality: 1 },
     pointerId: null, frameId: 0, lastFrame: 0, fontsReady: null,
     nick: DEFAULT_NICK,
@@ -55,7 +55,7 @@ const Game = {
         window.OnlineRanking?.begin();
         Pile.clear(); Fx.clear();
         if(fromStart) this.burstHero();
-        this.score = 0; this.cleared = 0; this.gold = this.goldShown = this.goldTotal = 0; this.shakes = 0; this.hits = []; this.clearTime = 0; this.missed = null; this.recordShown = false; this.waves = []; this.hover = this.cursor = null; this.time = this.modeTime;
+        this.score = 0; this.gold = this.goldShown = this.goldTotal = 0; this.shakes = 0; this.hits = []; this.clearTime = 0; this.missed = null; this.waves = []; this.hover = this.cursor = null; this.time = this.modeTime;
         this.combo = 0; this.maxCombo = 0; this.lastHitAt = 0; this.bigPops = 0; this.biggestPop = 0;
         // 기록은 시작할 때의 날짜와 배치로 견주고 저장한다. 하다가 자정을 넘기거나 창 크기를 바꿔도 섞이지 않는다.
         this.day = dayKey(); this.roundLayout = this.desktopLayout ? "desktop" : "mobile";

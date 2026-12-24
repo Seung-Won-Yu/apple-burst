@@ -5,6 +5,8 @@
     const DRAG_SLACK = 0.2;
     const FEVER_COMBO = 5;
     const NIGHT_COMBO = 10;
+    const MILESTONE = 50;
+    const LAST_APPLES = 10;
     const GOLD_PER_CELLS = 36;
     const PACE_STEP = 5;
     // 어느 기기에서나 같은 상자 한 개, 사과 170개. 휴대폰은 세워서 쓴다.
@@ -341,8 +343,9 @@
     // 결과 화면 한 줄. 기록 비교만 하고 점수는 바꾸지 않는다.
     function resultMessage({ score, best, challenge = null, clearTime = 0, bestClear = 0 }) {
         if(clearTime) {
-            const time = `${clearTime.toFixed(1)}초`;
-            return bestClear > clearTime ? `${time} 만에 모두 땄어요. ${(bestClear - clearTime).toFixed(1)}초 빨라졌어요` : `${time} 만에 모두 땄어요`;
+            // 화면에 보이는 0.1초 단위로 견준다. "0.0초 빨라졌어요"는 나오지 않는다.
+            const time = clearTime.toFixed(1), faster = bestClear.toFixed(1) - time;
+            return `${time}초 만에 모두 땄어요${faster > 0.05 ? `. ${faster.toFixed(1)}초 빨라졌어요` : ''}`;
         }
         if(score <= 0) return "이번엔 하나도 못 땄어요";
         if(challenge && score > challenge.score) return `${challenge.name} 기록을 ${score - challenge.score}점 넘었어요`;
@@ -366,6 +369,16 @@
     // 연속이 길어질수록 하루가 저문다. 낮, 노을, 밤.
     function moodOf(combo) {
         return !isFever(combo) ? 'day' : combo >= NIGHT_COMBO ? 'night' : 'dusk';
+    }
+
+    // 방금 딴 것으로 크게 외칠 일. 겹치면 앞선 것 하나만 외친다.
+    function cheerFor({ score, points, combo, target = 0 }) {
+        const before = score - points, left = BOX_SIZE - score, mile = Math.floor(score / MILESTONE);
+        if(target > 0 && before <= target && score > target) return { kind: 'record' };
+        if(mile > Math.floor(before / MILESTONE)) return { kind: 'mile', count: mile * MILESTONE };
+        if(left > 0 && left <= LAST_APPLES && left + points > LAST_APPLES) return { kind: 'left', count: left };
+        if(combo > 0 && combo % NIGHT_COMBO === 0) return { kind: 'combo', count: combo };
+        return null;
     }
 
     function boardForLayout(layout) {
@@ -409,6 +422,7 @@
         FEVER_COMBO,
         NIGHT_COMBO,
         moodOf,
+        cheerFor,
         boardForLayout,
     });
 

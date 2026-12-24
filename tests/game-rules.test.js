@@ -3,12 +3,15 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
+const { bundle } = require('../tools/bundle.js');
+
 const root = path.join(__dirname, '..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 // 게임이 실제로 불러오는 스크립트. 꺼 둔 온라인 랭킹은 들어가지 않는다.
 const scripts = [...read('index.html').matchAll(/<script defer src="([^"]+)"/g)].map((match) => match[1]);
 const game = () => scripts.map(read).join('\n');
 
+const rules = require('../game-rules.js');
 const {
     SCORE_VERSION,
     COMBO_WINDOW_MS,
@@ -43,8 +46,9 @@ const {
     goldCount,
     isFever,
     moodOf,
+    cheerFor,
     boardForLayout,
-} = require('../game-rules.js');
+} = rules;
 
 test('사과는 제거한 개수만큼 1점씩 계산한다', () => {
     assert.equal(scoreForApples(1), 1);
@@ -230,6 +234,7 @@ test('연속 도전은 하루도 거르지 않아야 이어진다', () => {
 test('모두 따면 걸린 시간을 알려 준다', () => {
     assert.equal(resultMessage({ score: 170, best: 100, clearTime: 97.34 }), '97.3초 만에 모두 땄어요');
     assert.equal(resultMessage({ score: 170, best: 170, clearTime: 90, bestClear: 97.5 }), '90.0초 만에 모두 땄어요. 7.5초 빨라졌어요');
+    assert.equal(resultMessage({ score: 170, best: 170, clearTime: 25.467, bestClear: 25.487 }), '25.5초 만에 모두 땄어요');
 });
 
 test('결과 문구는 기록과 도전장에 맞춰 달라진다', () => {
@@ -259,6 +264,19 @@ test('노을빛 모드는 5번 연속부터 켜진다', () => {
 
 test('연속이 이어지면 낮에서 노을, 밤으로 바뀐다', () => {
     assert.deepEqual([0, 4, 5, 9, 10, 40, Number.NaN].map(moodOf), ['day', 'day', 'dusk', 'dusk', 'night', 'night', 'day']);
+});
+
+test('크게 외치는 말은 한 번에 하나이고 모두 나올 수 있다', () => {
+    const cheer = (score, points, combo = 1, target = 0) => cheerFor({ score, points, combo, target });
+    assert.deepEqual(cheer(51, 2), { kind: 'mile', count: 50 });
+    assert.deepEqual(cheer(160, 2), { kind: 'left', count: 10 });
+    assert.deepEqual(cheer(163, 5), { kind: 'left', count: 7 });
+    assert.deepEqual(cheer(24, 2, 10), { kind: 'combo', count: 10 });
+    assert.deepEqual(cheer(51, 2, 10, 50), { kind: 'record' });
+    assert.equal(cheer(53, 2, 1, 50), null);
+    assert.equal(cheer(50, 0, 0, 50)?.kind, undefined);
+    assert.equal(cheer(170, 2), null);
+    assert.equal(cheer(2, 2), null);
 });
 
 test('글꼴 파일에 화면 글자가 빠짐없이 들어 있다', () => {
@@ -319,4 +337,35 @@ test('나눈 파일끼리 같은 함수를 두 번 정의하지 않는다', () =
         .flatMap((match) => [...(match[1] || match[2]).matchAll(/^    (?:async )?(\w+)\([^\n]*\) \{/gm)].map((found) => found[1])));
     assert.ok(names.length > 90);
     assert.deepEqual(names.filter((name, index) => names.indexOf(name) !== index), []);
+});
+
+test('화면 코드가 찾는 규칙, 요소, 함수가 모두 있다', () => {
+    const code = game(), index = read('index.html');
+    const wanted = read('assets/js/core.js').match(/const \{([\s\S]*?)\} = window\.AppleBurstRules/)[1].match(/\w+/g);
+    assert.deepEqual(wanted.filter((name) => rules[name] === undefined), []);
+    const ids = [...new Set([...code.matchAll(/\$\('([\w-]+)'\)/g)].map((match) => match[1]))];
+    assert.deepEqual(ids.filter((id) => !index.includes(`id="${id}"`)), []);
+    const inGame = scripts.filter((file) => /js\/(game|input|screen|board|draw|sound|records)\.js$/.test(file)).map(read).join('\n');
+    const calls = [...new Set([...inGame.matchAll(/(?:Game|this)\.(\w+)\(/g)].map((match) => match[1]))];
+    // Music도 같은 파일에 있어 함께 본다.
+    assert.deepEqual(calls.filter((name) => !new RegExp(`^    (?:async )?${name}\\(`, 'm').test(inGame)), []);
+});
+
+test('스크립트를 쓰는 순서대로 부른다', () => {
+    const at = (name) => scripts.indexOf(name === 'game-rules' ? 'game-rules.js' : `assets/js/${name}.js`);
+    assert.ok(at('game-rules') === 0 && at('core') > 0);
+    for(const name of ['art', 'effects', 'game']) assert.ok(at('core') < at(name), name);
+    for(const name of ['input', 'screen', 'board', 'draw', 'sound', 'records']) assert.ok(at('game') < at(name), name);
+});
+
+test('배포할 때는 스크립트를 모두 한 파일에 담는다', () => {
+    const page = bundle();
+    assert.doesNotMatch(page, /<script[^>]+src=/);
+    let from = 0;
+    for(const file of scripts) {
+        from = page.indexOf(read(file).trim(), from);
+        assert.ok(from > 0, file);
+    }
+    assert.equal((page.match(/\.woff2\?v=[0-9a-f]{8}"/g) || []).length, 4);
+    assert.match(read('.github/workflows/deploy-pages.yml'), /node tools\/bundle\.js _site\/index\.html/);
 });

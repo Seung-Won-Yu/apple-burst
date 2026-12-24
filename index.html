@@ -90,23 +90,27 @@
         [data-mood="dusk"] #combo-text, [data-mood="night"] #combo-text { font-size: 1.25em; }
         [data-mood="dusk"] #combo-text, [data-mood="dusk"] .hud-note.new { color: var(--red-dark); }
         #sky {
-            inset: 0; opacity: 0; transition: opacity 0.7s ease-out;
+            /* 별은 5px 조각으로 깐다. 화면 크기로 깔면 사파리에서 처음 나타날 때 멈칫한다. */
+            inset: 0; opacity: 0; transition: opacity 0.3s linear; will-change: opacity;
             background:
-                radial-gradient(circle at 8% 5%, #fff 1px, transparent 2px), radial-gradient(circle at 21% 2.5%, #ffeebc 1.2px, transparent 2.2px),
-                radial-gradient(circle at 34% 7%, #fff 0.8px, transparent 1.8px), radial-gradient(circle at 47% 3%, #fff 1.3px, transparent 2.3px),
-                radial-gradient(circle at 59% 6.5%, #ffeebc 0.9px, transparent 1.9px), radial-gradient(circle at 72% 2%, #fff 1px, transparent 2px),
-                radial-gradient(circle at 83% 5.5%, #fff 1.4px, transparent 2.4px), radial-gradient(circle at 95% 3.5%, #ffeebc 1px, transparent 2px),
-                radial-gradient(circle at 1.6% 24%, #fff 1.2px, transparent 2.2px), radial-gradient(circle at 98.2% 19%, #fff 1px, transparent 2px),
-                radial-gradient(circle at 2.6% 47%, #ffeebc 1px, transparent 2px), radial-gradient(circle at 97.4% 41%, #ffeebc 1.3px, transparent 2.3px),
-                radial-gradient(circle at 1.3% 71%, #fff 0.9px, transparent 1.9px), radial-gradient(circle at 98.6% 66%, #fff 1.1px, transparent 2.1px),
+                radial-gradient(#fff 0.8px, transparent 1.5px) 8% 5% / 5px 5px, radial-gradient(#ffeebc 0.9px, transparent 1.6px) 21% 2.5% / 5px 5px,
+                radial-gradient(#fff 0.7px, transparent 1.4px) 34% 7% / 5px 5px, radial-gradient(#fff 0.95px, transparent 1.6px) 47% 3% / 5px 5px,
+                radial-gradient(#ffeebc 0.75px, transparent 1.4px) 59% 6.5% / 5px 5px, radial-gradient(#fff 0.8px, transparent 1.5px) 72% 2% / 5px 5px,
+                radial-gradient(#fff 1px, transparent 1.7px) 83% 5.5% / 5px 5px, radial-gradient(#ffeebc 0.8px, transparent 1.5px) 95% 3.5% / 5px 5px,
+                radial-gradient(#fff 0.9px, transparent 1.6px) 1.6% 24% / 5px 5px, radial-gradient(#fff 0.8px, transparent 1.5px) 98.2% 19% / 5px 5px,
+                radial-gradient(#ffeebc 0.8px, transparent 1.5px) 2.6% 47% / 5px 5px, radial-gradient(#ffeebc 0.95px, transparent 1.6px) 97.4% 41% / 5px 5px,
+                radial-gradient(#fff 0.75px, transparent 1.4px) 1.3% 71% / 5px 5px, radial-gradient(#fff 0.85px, transparent 1.6px) 98.6% 66% / 5px 5px,
                 linear-gradient(#141f3d, #26375f 55%, #47517f);
+            background-repeat: no-repeat;
         }
         body[data-mood="night"] #sky { opacity: 1; }
         [data-mood="night"] #hud { --ink: #f7f4e6; --muted: #c6cee2; --line: rgba(255, 255, 255, 0.24); --red: #ff9a86; color: var(--ink); }
+        /* 하늘이 절반쯤 바뀌었을 때 글자색을 한 번에 바꾼다. 바뀌는 도중에도 시간과 점수가 읽힌다. */
+        #hud, #hud .hud-score small, #hud .hud-note, #hud #v-time, #hud .hud-time small, #combo-text { transition: color 0s linear 0.15s; }
         [data-mood="night"] #combo-text { color: #ffd24a; }
         [data-mood="night"] #combo-bar { background: #ffd24a; }
         /* 판 둘레의 빛은 연속이 끊기기까지 남은 시간만큼 옅어진다. */
-        #glow { opacity: 0; box-shadow: 0 0 0 4px #ffc933, 0 0 60px 14px rgba(255, 176, 32, 0.75); }
+        #glow { opacity: 0; will-change: opacity; box-shadow: 0 0 0 4px #ffc933, 0 0 60px 14px rgba(255, 176, 32, 0.75); }
         /* 마지막 5초: 비운 난좌 바닥에 남은 초가 비치고 테두리가 붉게 뛴다. */
         #count { display: grid; place-items: center; overflow: hidden; opacity: 0; color: #fbfdf3; font-weight: 900; line-height: 1; letter-spacing: -0.04em; }
         #alarm { opacity: 0; box-shadow: 0 0 0 3px var(--red), 0 0 34px 4px rgba(196, 40, 26, 0.55); }
@@ -256,6 +260,7 @@
             #hud .hud-score small { font-size: 0.9375rem; }
             .best { padding-bottom: 8px; }
         }
+        @media (max-width: 340px) { :root { --t-figure: 1.75rem; } }
         /* PC: 글과 버튼은 왼쪽 한 줄기, 사과는 나머지 화면 전체 */
         @media (min-width: 900px) and (pointer: fine) {
             :root { --t-body: 1.125rem; --t-note: 1rem; --t-title: 4rem; --t-figure: 2.5rem; --t-score: 11rem; --control: 56px; --column: 372px; --top: 40px; --bottom: 40px; }
@@ -281,8 +286,8 @@
         /* 크게 확대한 창처럼 아주 낮고 넓은 화면에서는 결과 버튼을 한 줄에 놓는다. */
         @media (min-width: 480px) and (max-height: 380px) {
             :root { --t-score: 4rem; }
-            .result-actions { grid-template-columns: 1.5fr 1fr 1fr; }
-            .result-actions .primary { grid-column: auto; }
+            .result-actions { grid-template-columns: 1.5fr; grid-auto-columns: 1fr; grid-auto-flow: column; }
+            .result-actions .primary, .result-actions .btn:has(+ [hidden]) { grid-column: auto; }
             .result-actions .btn { padding: 0 8px; }
         }
         @media (prefers-reduced-motion: reduce) {

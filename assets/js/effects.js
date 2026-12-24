@@ -56,8 +56,10 @@ const Fx = {
                 if(p.kind === 'leaf') p.x += Math.sin(p.age * 3 + p.sway) * 46 * dt;
             }
         }
-        const alive = (p) => { if(p.age < p.life) return true; p.onArrive?.(); return false; };
+        const alive = (p) => p.age < p.life, landed = this.bits.filter((p) => p.onArrive && !alive(p));
         this.bits = this.bits.filter(alive); this.texts = this.texts.filter(alive); this.rings = this.rings.filter(alive);
+        // 도착해서 새로 생기는 과즙이 위에서 지워지지 않게 정리한 다음에 부른다.
+        landed.forEach((p) => p.onArrive());
     },
 
     draw(x) {

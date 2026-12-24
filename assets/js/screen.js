@@ -166,8 +166,9 @@ Object.assign(Game, {
     // 이번 상자에 든 황금 사과. 아직 못 딴 것은 그림자로 보인다.
     drawGolds() {
         const el = $('hud-gold'), x = el.getContext('2d'), total = this.goldTotal;
-        const box = el.getBoundingClientRect(), size = box.height, step = size * 0.8;
-        el.width = Math.round(box.width * this.dpr); el.height = Math.round(box.height * this.dpr);
+        // 통통 튀는 동안에는 보이는 크기가 달라져서 원래 크기로 잰다.
+        const size = el.offsetHeight, step = size * 0.8;
+        el.width = Math.round(el.offsetWidth * this.dpr); el.height = Math.round(size * this.dpr);
         this.goldSlot = { step, size };
         if(!Art.atlas || !total) return;
         el.setAttribute('aria-label', `황금 사과 ${total}개 중 ${this.goldShown}개`);
@@ -184,8 +185,8 @@ Object.assign(Game, {
 
     // 다음에 채워질 자리의 한가운데
     goldTarget(i) {
-        const box = $('hud-gold').getBoundingClientRect(), { step, size } = this.goldSlot;
-        return { x: box.left + i * step + size / 2, y: box.top + size / 2 };
+        const el = $('hud-gold'), box = el.getBoundingClientRect(), { step, size } = this.goldSlot;
+        return { x: box.left + (box.width - el.offsetWidth) / 2 + i * step + size / 2, y: box.top + box.height / 2 };
     },
 
     setMood(mood) {

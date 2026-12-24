@@ -30,7 +30,7 @@ jobs:
           FIREBASE_CONFIG_JSON: ${{ secrets.FIREBASE_CONFIG_JSON }}
         run: |
           mkdir -p _site
-          cp index.html _site/
+          node tools/bundle.js _site/index.html
           cp game-rules.js _site/
           cp manifest.webmanifest _site/
           cp -R assets _site/assets
