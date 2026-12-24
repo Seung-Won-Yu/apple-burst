@@ -14,8 +14,8 @@ Object.assign(Game, {
         this.updateHud();
     },
 
-    getModeLabel(mode = this.mode) {
-        return mode === "daily" ? "오늘의 상자" : mode === "rush" ? "60초" : "120초";
+    getModeLabel() {
+        return this.mode === "daily" ? "오늘의 상자" : this.mode === "rush" ? "60초" : "120초";
     },
 
     updateBest() {
@@ -31,26 +31,17 @@ Object.assign(Game, {
         window.OnlineRanking?.render();
     },
 
-    getRecordKey(kind, mode = this.mode) {
+    getRecordKey(kind) {
         // 오늘의 상자는 날마다 다른 판이라 기록도 날짜별로 둔다.
-        return `apple_${kind}_v${SCORE_VERSION}_${this.getLayoutKey()}_${mode === "daily" ? `daily-${this.day}` : mode}`;
+        return `apple_${kind}_v${SCORE_VERSION}_${this.getLayoutKey()}_${this.mode === "daily" ? `daily-${this.day}` : this.mode}`;
     },
 
     getLayoutKey() {
         return this.phase !== "start" && this.roundLayout || (this.desktopLayout ? "desktop" : "mobile");
     },
 
-    getBestKey(mode = this.mode) {
-        return this.getRecordKey("best", mode);
-    },
-
-    getLocalBest(mode = this.mode) {
-        return wholeNumber(store.get(this.getBestKey(mode)), BOX_SIZE);
-    },
-
-    setLocalBest(score, mode = this.mode) {
-        store.set(this.getBestKey(mode), score);
-    },
+    getLocalBest() { return wholeNumber(store.get(this.getRecordKey("best")), BOX_SIZE); },
+    setLocalBest(score) { store.set(this.getRecordKey("best"), score); },
 
     getLocalClear() {
         const time = Number(store.get(this.getRecordKey("clear")));
@@ -168,10 +159,10 @@ Object.assign(Game, {
         const score = Math.round(Number(params.get('score')) || 0), box = params.get('box') || "";
         // 새 사과가 계속 들어오던 예전 판의 도전장은 견줄 수 없어 넘긴다.
         if(score < 1 || score > BOX_SIZE || !/^[0-9a-z]{1,7}$/.test(box)) return;
-        const nick = this.cleanNick(params.get('nick') || "");
-        this.challenge = { mode, score, seed: Number.parseInt(box, 36) >>> 0, pace: unpackPace(params.get('pace'), score), name: nick && nick !== DEFAULT_NICK ? `${nick}님` : "친구", beaten: nick && nick !== DEFAULT_NICK ? `${nick}님을 넘었어요!` : "친구를 넘었어요!" };
+        const nick = this.cleanNick(params.get('nick') || ""), named = nick && nick !== DEFAULT_NICK;
+        this.challenge = { mode, score, seed: Number.parseInt(box, 36) >>> 0, pace: unpackPace(params.get('pace'), score), name: named ? `${nick}님` : "친구", beaten: named ? `${nick}님을 넘었어요!` : "친구를 넘었어요!" };
         this.setMode(mode, false);
-        $('challenge-banner').textContent = `${this.challenge.name}${nick && nick !== DEFAULT_NICK ? '이' : '가'} ${score}개 딴 바로 그 판이에요`;
+        $('challenge-banner').textContent = `${this.challenge.name}${named ? '이' : '가'} ${score}개 딴 바로 그 판이에요`;
     },
 
     // 지금 하는 판의 상대. 다른 모드를 고르면 도전장은 잠시 쉰다.

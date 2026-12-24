@@ -14,7 +14,7 @@ const game = () => scripts.map(read).join('\n');
 const rules = require('../game-rules.js');
 const {
     SCORE_VERSION,
-    COMBO_WINDOW_MS,
+    comboWindow,
     BIG_POP_MIN_APPLES,
     MOBILE_BOARD,
     DESKTOP_BOARD,
@@ -78,10 +78,15 @@ test('모바일과 데스크톱은 방향만 다른 같은 170개 상자를 사�
 });
 
 test('제한 시간 안의 연속 정답만 콤보로 이어진다', () => {
-    assert.equal(COMBO_WINDOW_MS, 2800);
-    assert.equal(nextCombo(1, 1000, 1000 + COMBO_WINDOW_MS), 2);
-    assert.equal(nextCombo(4, 1000, 1000 + COMBO_WINDOW_MS + 1), 1);
+    for(const combo of [1, 4, 5, 9, 10, 40]) {
+        assert.equal(nextCombo(combo, 1000, 1000 + comboWindow(combo)), combo + 1);
+        assert.equal(nextCombo(combo, 1000, 1001 + comboWindow(combo)), 1);
+    }
     assert.equal(nextCombo(3, Number.NaN, 2000), 1);
+});
+
+test('연속을 잇는 시간은 처음에 넉넉하고 이어질수록 줄어든다', () => {
+    assert.deepEqual([0, 1, 4, 5, 9, 10, 40].map(comboWindow), [4500, 4500, 4500, 3400, 3400, 2800, 2800]);
 });
 
 test('사과 3개 이상 제거하면 BIG POP으로 판정한다', () => {
@@ -270,6 +275,8 @@ test('연속이 이어지면 낮에서 노을, 밤으로 바뀐다', () => {
 test('크게 외치는 말은 한 번에 하나이고 모두 나올 수 있다', () => {
     const cheer = (score, points, combo = 1, target = 0) => cheerFor({ score, points, combo, target });
     assert.deepEqual(cheer(51, 2), { kind: 'mile', count: 50 });
+    assert.deepEqual(cheer(31, 2), { kind: 'mile', count: 30 });
+    assert.equal(cheer(31, 2, 1, 80), null, '50개를 넘어 본 사람에게는 30개를 외치지 않는다');
     assert.deepEqual(cheer(160, 2), { kind: 'left', count: 10 });
     assert.deepEqual(cheer(163, 5), { kind: 'left', count: 7 });
     assert.deepEqual(cheer(24, 2, 10), { kind: 'combo', count: 10 });

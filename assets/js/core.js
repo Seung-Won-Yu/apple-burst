@@ -9,7 +9,7 @@ const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const easeOut = (t) => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
 
 const {
-    SCORE_VERSION, COMBO_WINDOW_MS, MOBILE_BOARD,
+    SCORE_VERSION, comboWindow, MOBILE_BOARD,
     BOX_SIZE, scoreForApples, nextCombo, isBigPop, dragCell, selectRange, findTen, nearestTen, createBox, transpose, shakeBox,
     paceOf, packPace, unpackPace, goalText, wholeNumber, openVarieties, nextVariety, ledUntil, VARIETY_NEEDS, dayKey, dailySeed, nextStreak, resultMessage, isFever, FEVER_COMBO, NIGHT_COMBO, moodOf, cheerFor, watchFrames, boardForLayout,
 } = window.AppleBurstRules;

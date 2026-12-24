@@ -6,9 +6,9 @@ const Game = {
     phase: "start", cursor: null, active: false, paused: false, desktopLayout: false, wideBoard: false,
     dpr: 1, vw: 0, vh: 0, board: { x: 0, y: 0, w: 0, h: 0, cell: 0, pad: 0 },
     score: 0, time: DEFAULT_TIME, mode: "classic", modeTime: DEFAULT_TIME,
-    gold: 0, goldShown: 0, goldTotal: 0, goldSlot: null, shakes: 0, combo: 0, maxCombo: 0, lastHitAt: 0, bigPops: 0, biggestPop: 0,
+    gold: 0, goldShown: 0, goldTotal: 0, goldSlot: null, combo: 0, maxCombo: 0, lastHitAt: 0, biggestPop: 0,
     introEndsAt: 0, roundEndsAt: 0, pausedAt: 0, timer: null, startingBest: 0, startingClear: 0, startingPace: null, hits: [], seed: 0, clearTime: 0, lastActAt: 0, day: '', roundLayout: '', opened: null, growing: null, varietyTimer: null, restAt: 0, restStale: true, box: null, nextSeed: null, pace: null, lite: 0, woke: false, missed: null, challenge: null, challengePlayed: false,
-    grid: [], waves: [], hover: null, drag: null, ring: null, ringOut: null, tutorial: null,
+    grid: [], waves: [], hover: null, drag: null, ring: null, ringOut: null, tutorial: null, usingKeys: false,
     hero: { yaw: 0, pitch: 0, vyaw: 0, vpitch: 0, tyaw: 0, tpitch: 0, squash: 0, vsquash: 0, turn: 0, shown: false, drag: null, quality: 1 },
     pointerId: null, frameId: 0, lastFrame: 0, fontsReady: null,
     nick: DEFAULT_NICK,
@@ -58,15 +58,16 @@ const Game = {
 
     async start() {
         if(this.phase === "game" || this.phase === "ending") return;
-        const fromStart = this.phase === "start";
+        // 키보드로 시작했으면 곧바로 방향키를 쓸 수 있게 게임판에 초점을 준다.
+        const fromStart = this.phase === "start", byKey = this.usingKeys;
         this.phase = "game"; this.active = false; this.paused = false;
         const audioReady = this.primeAudio();
         const fullscreen = this.enterFullscreen();
         window.OnlineRanking?.begin();
         Pile.clear(); Fx.clear();
         if(fromStart) this.burstHero();
-        this.score = 0; this.gold = this.goldShown = this.goldTotal = 0; this.shakes = 0; this.hits = []; this.clearTime = 0; this.missed = null; this.waves = []; this.hover = this.cursor = null; this.time = this.modeTime;
-        this.combo = 0; this.maxCombo = 0; this.lastHitAt = 0; this.bigPops = 0; this.biggestPop = 0;
+        this.score = 0; this.gold = this.goldShown = this.goldTotal = 0; this.hits = []; this.clearTime = 0; this.missed = null; this.waves = []; this.hover = this.cursor = null; this.time = this.modeTime;
+        this.combo = 0; this.maxCombo = 0; this.lastHitAt = 0; this.biggestPop = 0;
         // 기록은 시작할 때의 날짜와 배치로 견주고 저장한다. 하다가 자정을 넘기거나 창 크기를 바꿔도 섞이지 않는다.
         this.day = dayKey(); this.roundLayout = this.desktopLayout ? "desktop" : "mobile";
         this.startingBest = this.getLocalBest(); this.startingClear = this.getLocalClear(); this.startingPace = this.getLocalPace();
@@ -92,17 +93,25 @@ const Game = {
         this.dropIn(now + (fromStart && intro ? 60 : 0));
         this.tutorial = store.get(TUTORIAL_KEY) === "1" ? null : { sel: nearestTen(this.grid), at: now + intro };
         this.active = true;
-        this.introEndsAt = this.lastActAt = now + intro;
-        this.roundEndsAt = this.introEndsAt + this.modeTime * 1000;
+        this.lastActAt = now + intro;
+        this.startClock(now + intro);
+        if(byKey) this.canvas.focus({ preventScroll: true });
         audioReady.then((ready) => { if(!ready || !this.active) return; this.playSound("start"); this.updateMusic(); });
         this.tick();
         if(document.hidden) this.pause();
         this.wake();
     },
 
+    startClock(at) {
+        this.introEndsAt = at;
+        this.roundEndsAt = at + this.modeTime * 1000;
+    },
+
     tick() {
         clearTimeout(this.timer);
         if(!this.active || this.paused) return;
+        // 처음 하는 사람은 첫 10을 만들 때까지 시계가 기다린다.
+        if(this.tutorial) return;
         const left = Math.max(0, this.roundEndsAt - performance.now());
         const next = Math.min(this.modeTime, Math.ceil(left / 1000));
         if(next !== this.time) {
@@ -111,7 +120,7 @@ const Game = {
             if(next > 0 && next <= 5) {
                 this.playSound("tick", { remaining: next });
                 this.haptic("tick");
-                $('count').textContent = next;
+                $('count').textContent = this.isCenterOpen() ? next : '';
                 $('count').animate([{ opacity: 0, transform: reducedMotion.matches ? 'none' : 'scale(1.16)' }, { opacity: 0.62, transform: 'none', offset: 0.2 }, { opacity: 0.4, transform: 'none', offset: 0.75 }, { opacity: 0, transform: 'none' }], { duration: 990, easing: 'ease-out' });
                 $('alarm').animate([{ opacity: 0 }, { opacity: 1, offset: 0.18 }, { opacity: 0 }], { duration: 760, easing: 'ease-out' });
             }
@@ -123,7 +132,7 @@ const Game = {
             }
         }
         if(left <= 0) { this.end(); return; }
-        if(!this.drag && !this.tutorial && performance.now() - this.lastActAt > HINT_AFTER_MS) this.hint();
+        if(!this.drag && performance.now() - this.lastActAt > HINT_AFTER_MS) this.hint();
         this.timer = setTimeout(() => this.tick(), (left % 1000) + 6);
     },
 
@@ -154,10 +163,10 @@ const Game = {
         this.grid.flat().forEach((apple) => { apple.hide = false; });
         if(this.combo >= 2) {
             this.comboAnimations.forEach((animation) => animation.play());
-            this.comboTimer = setTimeout(() => this.hideCombo(), Math.max(0, this.lastHitAt + COMBO_WINDOW_MS - performance.now()));
+            this.comboTimer = setTimeout(() => this.hideCombo(), Math.max(0, this.lastHitAt + comboWindow(this.combo) - performance.now()));
         }
         this.showScreen("game");
-        document.activeElement?.blur?.();
+        if(this.cursor) this.canvas.focus({ preventScroll: true }); else document.activeElement?.blur?.();
         this.primeAudio().then(() => this.updateMusic());
         this.ensureBoard();
         this.tick();

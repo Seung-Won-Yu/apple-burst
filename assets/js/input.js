@@ -31,6 +31,10 @@ Object.assign(Game, {
             if(button) ACTIONS[button.dataset.do](button);
         });
         document.addEventListener('keydown', (e) => this.onKey(e));
+        document.addEventListener('keydown', () => { this.usingKeys = true; }, true);
+        document.addEventListener('pointerdown', () => { this.usingKeys = false; }, true);
+        // 탭 키로 게임판에 들어오면 고를 칸을 바로 보여 준다.
+        this.canvas.addEventListener('focus', () => { if(this.active && !this.paused && !this.cursor) this.moveCursor(ROWS >> 1, COLS >> 1); });
 
         this.app.addEventListener('pointerdown', (e) => this.onDown(e));
         this.app.addEventListener('pointermove', (e) => this.onMove(e));
@@ -50,7 +54,7 @@ Object.assign(Game, {
         if(e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey) return;
         // 한글 자판에서는 P가 'ㅔ'로 들어온다. 그때는 자판 위치로 읽는다.
         const typed = e.key.toLowerCase(), key = /^[a-z]$/.test(typed) ? typed : { KeyP: 'p', KeyM: 'm', KeyR: 'r' }[e.code] || typed;
-        const free = document.activeElement === document.body || document.activeElement?.id === 'screen-result';
+        const on = document.activeElement, free = on === document.body || on === this.canvas || on?.id === 'screen-result';
         if(this.phase === "game" && !this.paused && (free || key.startsWith('arrow')) && this.onBoardKey(key, e.repeat)) { e.preventDefault(); return; }
         if(e.repeat) return;
         if(key === 'escape' || key === 'p') {
@@ -58,7 +62,7 @@ Object.assign(Game, {
             else if(this.paused) this.resume();
             else this.pause();
         } else if(key === 'm') this.toggleSound();
-        else if(key === 'enter' && this.phase === "start" && free) this.start();
+        else if(key === 'enter' && this.phase === "start" && (free || on?.matches('.mode-btn[aria-pressed="true"]'))) { e.preventDefault(); this.start(); }
         else if(key === 'r' && this.phase === "result" && !$('screen-result').classList.contains('locked')) this.start();
         else if(key === 'r' && this.paused) this.restart();
     },
@@ -68,18 +72,29 @@ Object.assign(Game, {
         const step = { arrowup: [-1, 0], arrowdown: [1, 0], arrowleft: [0, -1], arrowright: [0, 1] }[key], now = performance.now();
         if(!step && key !== ' ') return false;
         if(!this.active || this.pointerId !== null || now < this.introEndsAt - 200 || (repeat && !step)) return true;
-        document.activeElement?.blur?.();
         this.lastActAt = now;
         const at = this.cursor;
-        if(!at) this.cursor = { r: ROWS >> 1, c: COLS >> 1 };
-        else if(step) {
-            this.cursor = { r: clamp(at.r + step[0], 0, ROWS - 1), c: clamp(at.c + step[1], 0, COLS - 1) };
-            if(this.drag) { this.drag.to = { ...this.cursor }; this.updateSelection(); }
-        } else if(this.drag) this.check();
-        else this.holdFrom(at, 'keyboard');
+        if(!at) this.moveCursor(ROWS >> 1, COLS >> 1);
+        else if(step) this.moveCursor(clamp(at.r + step[0], 0, ROWS - 1), clamp(at.c + step[1], 0, COLS - 1));
+        else if(this.drag) this.check();
+        else { this.holdFrom(at, 'keyboard'); this.say(`합계 ${this.drag.sel.sum}, 잡았어요`); }
+        this.canvas.focus({ preventScroll: true });
         this.wake();
         return true;
     },
+
+    moveCursor(r, c) {
+        this.cursor = { r, c };
+        if(this.drag) { this.drag.to = { r, c }; this.updateSelection(); this.say(`합계 ${this.drag.sel.sum}`); }
+        else {
+            const apple = this.grid[r][c];
+            this.say(`${apple.removed ? "사과 없음" : `${apple.gold ? "황금 사과 " : ""}${apple.val}`}, ${r + 1}행 ${c + 1}열`);
+        }
+        this.wake();
+    },
+
+    // 화면 읽기 프로그램에 들려줄 말. 키보드로 할 때만 쓴다.
+    say(text) { $('board-spoken').textContent = text; },
 
     onDown(e) {
         if(this.pointerId !== null || e.button > 0 || e.target.closest('button, input, .sheet, .online-panel')) return;

@@ -54,8 +54,8 @@ Object.assign(Game, {
 
     fitStage(moving = true) {
         // 휴대폰은 2배, PC는 1.5배보다 낮추지 않는다. 더 낮추면 움직이는 숫자가 흐려 보인다.
-        const low = this.lite && moving && this.phase !== "start", full = window.devicePixelRatio || 1;
-        const k = !low ? this.dpr : full > 2 ? 2 : Math.max(1, this.dpr * 0.75);
+        const low = this.lite && moving && this.phase !== "start";
+        const k = low ? Math.min(this.dpr, window.devicePixelRatio > 2 ? 2 : 1.5) : this.dpr;
         const w = Math.round(this.vw * k), h = Math.round(this.vh * k);
         if(this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
         this.ctx.k = k;

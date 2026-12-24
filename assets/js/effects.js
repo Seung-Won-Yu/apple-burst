@@ -131,7 +131,7 @@ const Fx = {
 
 /* 결과 화면: 딴 사과가 개수만큼 쏟아져 쌓인다. 손으로 집어 던질 수도 있다. */
 const Pile = {
-    items: [], width: 0, floor: 0, r: 0, waiting: 0, spawnEvery: 0, spawnClock: 0, quiet: 0, held: null, onLand: null, time: 0, tilt: 0, gold: 0,
+    items: [], width: 0, floor: 0, r: 0, waiting: 0, spawnEvery: 0, spawnClock: 0, quiet: 0, held: null, onLand: null, time: 0, tilt: 0, from: 0, total: 0, gold: 0,
 
     begin({ count, width, floor, height, dpr, onLand, from = 0, gold = 0 }) {
         this.clear();
@@ -147,10 +147,12 @@ const Pile = {
 
     spawn() {
         const i = this.items.length;
-        const r = this.r * (0.9 + Math.random() * 0.14);
+        const r = this.r * (0.9 + Math.random() * 0.14), left = Math.max(r, this.from);
+        // 황금 사과는 뭉치지 않게 일정한 간격으로 섞는다.
+        const every = Math.max(1, Math.floor(this.total / this.gold)), gold = i % every === 0 && i / every < this.gold;
         this.items.push({
-            x: Math.max(r, this.from) + Math.random() * (this.width - r - Math.max(r, this.from)), y: -r * 1.5 - Math.random() * r * 3, r,
-            vx: (Math.random() - 0.5) * 160, vy: 420 + Math.random() * 240, a: Math.random() * Math.PI * 2, va: 0, k: this.gold > 0 && i % Math.max(1, Math.floor(this.total / this.gold)) === 0 && i / Math.max(1, Math.floor(this.total / this.gold)) < this.gold ? 2 : i % 2,
+            x: left + Math.random() * (this.width - r - left), y: -r * 1.5 - Math.random() * r * 3, r,
+            vx: (Math.random() - 0.5) * 160, vy: 420 + Math.random() * 240, a: Math.random() * Math.PI * 2, va: 0, k: gold ? 2 : i % 2,
         });
         this.waiting--;
         this.onLand?.(i + 1);

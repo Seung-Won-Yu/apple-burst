@@ -1,11 +1,11 @@
 (function(root) {
     const SCORE_VERSION = 9;
-    const COMBO_WINDOW_MS = 2800;
     const BIG_POP_MIN_APPLES = 3;
     const DRAG_SLACK = 0.2;
     const FEVER_COMBO = 5;
     const NIGHT_COMBO = 10;
-    const MILESTONE = 50;
+    const MILESTONES = [50, 100, 150];
+    const FIRST_MILESTONE = 30;
     const LAST_APPLES = 10;
     const GOLD_PER_CELLS = 36;
     const PACE_STEP = 5;
@@ -19,7 +19,12 @@
         return Math.floor(count);
     }
 
-    function nextCombo(currentCombo, lastHitAt, now, windowMs = COMBO_WINDOW_MS) {
+    // 연속이 끊기기까지의 시간. 처음에는 넉넉하고 이어질수록 빠듯해진다. 연속은 점수에 더해지지 않는다.
+    function comboWindow(combo) {
+        return !isFever(combo) ? 4500 : combo < NIGHT_COMBO ? 3400 : 2800;
+    }
+
+    function nextCombo(currentCombo, lastHitAt, now, windowMs = comboWindow(currentCombo)) {
         const current = Number.isFinite(currentCombo) && currentCombo > 0
             ? Math.floor(currentCombo)
             : 0;
@@ -373,9 +378,11 @@
 
     // 방금 딴 것으로 크게 외칠 일. 겹치면 앞선 것 하나만 외친다.
     function cheerFor({ score, points, combo, target = 0 }) {
-        const before = score - points, left = BOX_SIZE - score, mile = Math.floor(score / MILESTONE);
+        const before = score - points, left = BOX_SIZE - score;
+        // 아직 50개를 못 넘어 본 사람에게는 30개에서도 외친다.
+        const mile = (target < 50 ? [FIRST_MILESTONE, ...MILESTONES] : MILESTONES).find((count) => before < count && score >= count);
         if(target > 0 && before <= target && score > target) return { kind: 'record' };
-        if(mile > Math.floor(before / MILESTONE)) return { kind: 'mile', count: mile * MILESTONE };
+        if(mile) return { kind: 'mile', count: mile };
         if(left > 0 && left <= LAST_APPLES && left + points > LAST_APPLES) return { kind: 'left', count: left };
         if(combo > 0 && combo % NIGHT_COMBO === 0) return { kind: 'combo', count: combo };
         return null;
@@ -396,7 +403,7 @@
 
     const AppleBurstRules = Object.freeze({
         SCORE_VERSION,
-        COMBO_WINDOW_MS,
+        comboWindow,
         BIG_POP_MIN_APPLES,
         MOBILE_BOARD,
         DESKTOP_BOARD,
@@ -407,7 +414,6 @@
         selectRange,
         findTen,
         nearestTen,
-        seededRandom,
         createBox,
         transpose,
         shakeBox,

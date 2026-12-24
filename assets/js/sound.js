@@ -131,6 +131,7 @@ Object.assign(Game, {
         } else if(this.audioMaster && this.audioCtx) {
             this.audioMaster.gain.cancelScheduledValues(this.audioCtx.currentTime);
             this.audioMaster.gain.setTargetAtTime(0.0001, this.audioCtx.currentTime, 0.008);
+            this.updateMusic();
         }
     },
 

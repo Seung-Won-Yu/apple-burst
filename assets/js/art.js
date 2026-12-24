@@ -63,8 +63,9 @@ const Art = {
         x.drawImage(sheet, 0, 0, big * count, big, 0, y, size * count, size);
     },
 
-    // 게임판 사과: 가로로 0(숫자 없음)~9, 세로로 모양 변형
     broke(gl) { return this.gl !== gl || Boolean(gl?.lost()); },
+
+    // 게임판 사과: 가로로 0(숫자 없음)~9, 세로로 모양 변형
     // 굽는 도중에 그래픽 장치를 잃으면 일부가 비어 있다. 그때만 한 번 더 굽는다.
     bakeBoard(cellPx, again = false) {
         const size = Math.round(cellPx * this.BLEED / 2) * 2;

@@ -27,12 +27,12 @@ Object.assign(Game, {
             this.cancelDrag();
             this.configureBoardShape();
             // 하던 판을 그대로 눕히거나 세운다.
-            if(this.grid.length && wide !== this.wideBoard) { this.grid = transpose(this.grid); this.restStale = true; this.cursor = null; }
+            if(this.grid.length && wide !== this.wideBoard) { this.grid = transpose(this.grid); this.restStale = true; this.cursor = this.missed = null; }
             if(this.tutorial) this.tutorial.sel = nearestTen(this.grid);
             this.updateBest();
         }
         this.layout();
-        if(this.phase === "game") this.bake();
+        if(this.phase === "game" || this.phase === "ending") this.bake();
         if(this.phase === "result") this.showPile(false);
         if(this.isSidewaysPhone()) this.pause();
         this.wake();
@@ -70,9 +70,8 @@ Object.assign(Game, {
         Object.assign(rest.style, { left: `${b.x - b.margin}px`, top: `${b.y - b.margin}px`, width: `${size[0] / this.dpr}px`, height: `${size[1] / this.dpr}px` });
         this.restStale = true;
         document.documentElement.style.setProperty('--edge', this.desktopLayout ? `${b.x}px` : '16px');
-        Object.assign($('tray').style, { left: `${b.x}px`, top: `${b.y}px`, width: `${b.w}px`, height: `${b.h}px`, borderRadius: `${cell * 0.42}px` });
         $('count').style.fontSize = `${Math.min(b.w * 1.25, b.h * 0.92)}px`;
-        for(const id of ['alarm', 'glow', 'count']) Object.assign($(id).style, { left: `${b.x}px`, top: `${b.y}px`, width: `${b.w}px`, height: `${b.h}px`, borderRadius: `${cell * 0.42}px` });
+        for(const id of ['tray', 'alarm', 'glow', 'count']) Object.assign($(id).style, { left: `${b.x}px`, top: `${b.y}px`, width: `${b.w}px`, height: `${b.h}px`, borderRadius: `${cell * 0.42}px` });
         Object.assign(hud.style, { left: `${b.x}px`, width: `${b.w}px`, top: `${b.y - gap - hudH}px` });
     },
 
@@ -101,6 +100,7 @@ Object.assign(Game, {
     // 구워 둔 그림을 모두 버리고 지금 화면을 다시 그린다.
     repaint() {
         Art.atlas = Art.rolls = Art.drops = null;
+        Fx.labels.clear();
         $('tray').dataset.baked = $('varieties').dataset.dpr = '';
         this.restStale = true;
         if(this.phase === "start") this.drawVarieties(); else this.bake();
@@ -116,6 +116,8 @@ Object.assign(Game, {
         $('hud').classList.toggle('off', name === "start" || name === "result");
         // 멈춤 창이 떠 있는 동안 뒤쪽 버튼으로 초점이 넘어가지 않게 한다.
         $('hud').inert = name !== "game";
+        this.canvas.tabIndex = name === "game" ? 0 : -1;
+        this.canvas.setAttribute('role', name === "game" ? 'application' : 'img');
     },
 
     lockPortrait() {
@@ -200,16 +202,17 @@ Object.assign(Game, {
         this.comboAnimations.forEach((animation) => animation.cancel());
         this.comboAnimations = [];
         if(this.combo < 2) { this.hideCombo(); return; }
+        const wait = comboWindow(this.combo);
         this.setMood(moodOf(this.combo));
         $('combo-text').textContent = `${this.combo}번 연속`;
         $('combo').classList.add('show');
         Music.level = this.combo;
         this.bump($('combo-text'), 1.12 + Math.min(0.18, this.combo * 0.02));
         this.comboAnimations = [
-            $('combo-bar').animate([{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }], { duration: COMBO_WINDOW_MS, fill: 'forwards' }),
-            $('glow').animate([{ opacity: Math.min(1, this.combo * 0.2) }, { opacity: 0 }], COMBO_WINDOW_MS),
+            $('combo-bar').animate([{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }], { duration: wait, fill: 'forwards' }),
+            $('glow').animate([{ opacity: Math.min(1, this.combo * 0.2) }, { opacity: 0 }], wait),
         ];
-        this.comboTimer = setTimeout(() => this.hideCombo(), COMBO_WINDOW_MS);
+        this.comboTimer = setTimeout(() => this.hideCombo(), wait);
     },
 
     hideCombo() {

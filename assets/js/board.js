@@ -38,20 +38,27 @@ Object.assign(Game, {
     check() {
         const sel = this.drag.sel, from = this.drag.from, now = performance.now();
         this.lastActAt = now;
-        const rect = this.ring, corner = this.dragCorner(this.drag);
+        const rect = this.ring, corner = this.dragCorner(this.drag), byKey = this.drag.pointerType === 'keyboard';
         this.drag = null; this.ring = null;
         this.grid.flat().forEach((apple) => { apple.picked = false; });
         if(!this.active) return;
         if(sel.sum === 10 && sel.items.length) {
+            if(this.tutorial) {
+                this.tutorial = null;
+                store.set(TUTORIAL_KEY, "1");
+                this.startClock(now);
+                this.tick();
+            }
             const points = scoreForApples(sel.items.length);
             const bigPop = isBigPop(sel.items.length);
-            this.combo = nextCombo(this.combo, this.lastHitAt || Number.NaN, now, COMBO_WINDOW_MS);
+            this.combo = nextCombo(this.combo, this.lastHitAt || Number.NaN, now);
             this.lastHitAt = now;
             this.maxCombo = Math.max(this.maxCombo, this.combo);
             this.biggestPop = Math.max(this.biggestPop, sel.items.length);
-            if(bigPop) this.bigPops += 1;
             this.score += points;
-            this.hits.push({ at: (now - this.introEndsAt) / 1000, score: this.score });
+            // 종이 울리는 순간에 딴 10은 몇 ms 늦게 온다. 제한 시간을 넘긴 기록으로 버려지지 않게 맞춘다.
+            const at = Math.min(this.modeTime, (now - this.introEndsAt) / 1000);
+            this.hits.push({ at, score: this.score });
             // 드래그를 시작한 쪽부터 차례로 터진다.
             const step = Math.min(34, 170 / sel.items.length);
             const fever = isFever(this.combo);
@@ -70,13 +77,13 @@ Object.assign(Game, {
                 this.bump($('hud-goal'), 1.35);
                 this.callout(rival ? rival.beaten : "새 기록!", rival ? 0.62 : 1, "best");
             } else if(cheer) this.callout(...{ mile: [`${cheer.count}개!`], left: [`${cheer.count}개 남았어요!`, 0.72], combo: [`${cheer.count}번 연속!`, 0.84] }[cheer.kind]);
-            if(this.tutorial) { this.tutorial = null; store.set(TUTORIAL_KEY, "1"); }
             this.showCombo();
             this.playSound("hit", { points, combo: this.combo });
             this.haptic(bigPop ? "big" : "hit");
             this.bump($('v-score-wrap'), bigPop ? 1.22 : 1.12);
+            if(byKey) this.say(`${points}개 땄어요. 모두 ${this.score}개`);
             if(!this.activeCount()) {
-                this.clearTime = (now - this.introEndsAt) / 1000;
+                this.clearTime = at;
                 this.updateHud();
                 this.end("clear");
                 return;
@@ -86,6 +93,7 @@ Object.assign(Game, {
             // 사과 하나만 톡 누른 것은 실패로 치지 않는다.
             this.combo = 0; this.lastHitAt = 0;
             this.hideCombo();
+            if(byKey) this.say(`합계 ${sel.sum}, 10이 아니에요`);
             if(!reducedMotion.matches) sel.items.forEach(({ r, c }) => { this.grid[r][c].vr += (Math.random() < 0.5 ? -1 : 1) * 7; this.grid[r][c].vx += (Math.random() - 0.5) * this.board.cell * 5; });
             this.ringOut = { rect, tone: 'miss', sum: sel.sum, corner, age: 0 };
             this.haptic("miss");
@@ -95,12 +103,35 @@ Object.assign(Game, {
         this.wake();
     },
 
-    // 판 한가운데에 크게 외치고 판 전체가 한 번 출렁인다.
+    // 크게 외치고 판 전체가 한 번 출렁인다.
     callout(text, scale = 1, sound = "mile") {
-        const b = this.board;
-        Fx.text(text, b.x + b.w / 2, b.y + b.h / 2, this.calloutSize(text, scale), '#ffd24a', 1.1);
-        this.addWave(b.x + b.w / 2, b.y + b.h / 2, 1.2);
+        const size = this.calloutSize(text, scale), { x, y } = this.openSpot(Fx.label(text, size, '#ffd24a').across, size);
+        Fx.text(text, x, y, size, '#ffd24a', 1.1);
+        this.addWave(x, y, 1.2);
         this.playSound(sound);
+    },
+
+    // 사과가 가장 적게 남은 자리. 빠르게 이어 따는 중에 외침이 숫자를 가리지 않게 한다. 비슷하면 가운데에 가까운 쪽을 고른다.
+    openSpot(width, size) {
+        const b = this.board, mid = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+        // 글자는 떠오르며 사라져서 위로 글자 하나만큼을 더 차지한다.
+        const up = size * 1.7, down = size * 0.6, left = [];
+        this.grid.forEach((row, r) => row.forEach((apple, c) => { if(!apple.removed) left.push(this.cellCenter(r, c)); }));
+        let best = mid, least = Infinity;
+        for(let y = b.y + up; y <= b.y + b.h - down; y += b.cell / 2) {
+            for(let x = b.x + width / 2; x <= b.x + b.w - width / 2; x += b.cell / 2) {
+                const hidden = left.filter((p) => Math.abs(p.x - x) < width / 2 && p.y > y - up && p.y < y + down).length;
+                const cost = hidden + Math.hypot(x - mid.x, y - mid.y) / b.cell * 0.3;
+                if(cost < least) { least = cost; best = { x, y }; }
+            }
+        }
+        return best;
+    },
+
+    // 가운데가 거의 비었는가. 사과가 많이 남았으면 마지막 5초의 큰 숫자가 조각나서 얼룩처럼 보인다.
+    isCenterOpen() {
+        const cells = this.grid.flatMap((row, r) => row.filter((_, c) => Math.abs(r + 0.5 - ROWS / 2) < 4 && Math.abs(c + 0.5 - COLS / 2) < 3));
+        return cells.filter((apple) => apple.removed).length > cells.length * 0.65;
     },
 
     pointsLook(bigPop) { return bigPop ? [this.board.cell * 0.92, '#ffd24a'] : [this.board.cell * 0.7, '#fffbe9']; },
@@ -182,8 +213,7 @@ Object.assign(Game, {
         const spots = shakeBox(rest.map(({ apple }) => apple.val), rest.map(({ r, c }) => ({ r, c })), { rows: ROWS, cols: COLS });
         if(!spots) { this.end("stuck"); return; }
         this.cancelDrag();
-        this.pointerId = null;
-        this.shakes++;
+        this.pointerId = null; this.hover = null;
         this.lastActAt = performance.now();
         const next = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => ({ ...this.makeApple({ val: 0 }), removed: true, gone: true })));
         rest.forEach(({ apple, r, c }, i) => {

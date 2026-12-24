@@ -340,7 +340,7 @@
         };
 
         return {
-            canvas, maxSize,
+            maxSize,
             lost: () => gl.isContextLost(),
             forgetLabels: () => { for(const tex of labels.values()) gl.deleteTexture(tex); labels.clear(); },
             drawApple({ width, height, slot = 0, slots = 1, leaf = true, scale = 0.86, x = 0, y = 0, pitch = 0.32, yaw = 0, roll = 0, face = null, squash = [1, 1], text = '', font = "900 $px sans-serif", decal = 1.0, decalY = 0, seed = 0, dew = 0, detail = 1, gold = 0, ink = [0.95, 0.92, 0.84], colors = RED }) {
