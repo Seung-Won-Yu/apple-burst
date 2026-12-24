@@ -11,12 +11,12 @@ const easeOut = (t) => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
 const {
     SCORE_VERSION, COMBO_WINDOW_MS, MOBILE_BOARD,
     BOX_SIZE, scoreForApples, nextCombo, isBigPop, dragCell, selectRange, findTen, nearestTen, createBox, transpose, shakeBox,
-    paceOf, packPace, unpackPace, goalText, wholeNumber, openVarieties, nextVariety, ledUntil, VARIETY_NEEDS, dayKey, dailySeed, nextStreak, resultMessage, isFever, FEVER_COMBO, boardForLayout,
+    paceOf, packPace, unpackPace, goalText, wholeNumber, openVarieties, nextVariety, ledUntil, VARIETY_NEEDS, dayKey, dailySeed, nextStreak, resultMessage, isFever, FEVER_COMBO, NIGHT_COMBO, moodOf, boardForLayout,
 } = window.AppleBurstRules;
 // 게임판의 줄과 칸. 화면을 눕히거나 세우면 screen.js가 바꾼다.
 let ROWS = MOBILE_BOARD.rows, COLS = MOBILE_BOARD.cols;
 
-const DEFAULT_TIME = 120, INTRO_MS = 620, RESULT_LOCK_MS = 450, HINT_AFTER_MS = 7000, MILESTONE = 50;
+const DEFAULT_TIME = 120, INTRO_MS = 620, RESULT_LOCK_MS = 450, HINT_AFTER_MS = 7000, MILESTONE = 50, LAST_APPLES = 20;
 const DEFAULT_NICK = "플레이어", MAX_NICK = 12;
 const GOLD_KEY = 'apple_gold_total', VARIETY_KEY = 'apple_variety', STREAK_KEY = 'apple_daily_streak';
 const TUTORIAL_KEY = `apple_tutorial_seen_v${SCORE_VERSION}`;

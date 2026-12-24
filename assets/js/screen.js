@@ -72,7 +72,8 @@ Object.assign(Game, {
         this.restStale = true;
         document.documentElement.style.setProperty('--edge', this.desktopLayout ? `${b.x}px` : '16px');
         Object.assign($('tray').style, { left: `${b.x}px`, top: `${b.y}px`, width: `${b.w}px`, height: `${b.h}px`, borderRadius: `${cell * 0.42}px` });
-        for(const id of ['alarm', 'glow']) Object.assign($(id).style, { left: `${b.x}px`, top: `${b.y}px`, width: `${b.w}px`, height: `${b.h}px`, borderRadius: `${cell * 0.42}px` });
+        $('count').style.fontSize = `${Math.min(b.w * 1.25, b.h * 0.92)}px`;
+        for(const id of ['alarm', 'glow', 'count']) Object.assign($(id).style, { left: `${b.x}px`, top: `${b.y}px`, width: `${b.w}px`, height: `${b.h}px`, borderRadius: `${cell * 0.42}px` });
         Object.assign(hud.style, { left: `${b.x}px`, width: `${b.w}px`, top: `${b.y - gap - hudH}px` });
     },
 
@@ -95,6 +96,7 @@ Object.assign(Game, {
         const b = this.board;
         Art.bakeBoard(b.cell * this.dpr);
         Art.bakeTray($('tray'), { cols: COLS, rows: ROWS, pad: b.pad, cell: b.cell, dpr: this.dpr });
+        this.drawGolds();
     },
 
     // 구워 둔 그림을 모두 버리고 지금 화면을 다시 그린다.
@@ -150,11 +152,9 @@ Object.assign(Game, {
     updateHud() {
         $('v-time').textContent = this.time;
         $('v-score').textContent = this.score.toLocaleString();
-        $('hud-left').textContent = `남은 사과 ${BOX_SIZE - this.cleared}`;
         $('time-bar').style.transform = `scaleX(${this.modeTime ? clamp(this.time / this.modeTime, 0, 1) : 0})`;
         $('hud').classList.toggle('urgent', this.active && this.time <= 10);
-        const challenge = this.challenge?.mode === this.mode ? this.challenge : null;
-        const target = challenge ? challenge.score : this.startingBest;
+        const challenge = this.rival(), target = challenge ? challenge.score : this.startingBest;
         const goal = $('hud-goal');
         goal.classList.toggle('new', target > 0 && this.score > target);
         goal.textContent = goalText({
@@ -163,23 +163,61 @@ Object.assign(Game, {
         });
     },
 
+    // 이번 상자에 든 황금 사과. 아직 못 딴 것은 그림자로 보인다.
+    drawGolds() {
+        const el = $('hud-gold'), x = el.getContext('2d'), total = this.goldTotal;
+        const box = el.getBoundingClientRect(), size = box.height, step = size * 0.8;
+        el.width = Math.round(box.width * this.dpr); el.height = Math.round(box.height * this.dpr);
+        this.goldSlot = { step, size };
+        if(!Art.atlas || !total) return;
+        el.setAttribute('aria-label', `황금 사과 ${total}개 중 ${this.goldShown}개`);
+        x.scale(this.dpr, this.dpr);
+        x.imageSmoothingQuality = 'high';
+        const put = (i) => x.drawImage(Art.atlas, 0, Art.VARIANTS * Art.size, Art.size, Art.size, i * step, 0, size, size);
+        for(let i = this.goldShown; i < total; i++) put(i);
+        x.globalCompositeOperation = 'source-in';
+        x.fillStyle = document.body.dataset.mood === "night" ? 'rgba(255, 255, 255, 0.34)' : 'rgba(22, 48, 31, 0.26)';
+        x.fillRect(0, 0, el.width, el.height);
+        x.globalCompositeOperation = 'source-over';
+        for(let i = 0; i < this.goldShown; i++) put(i);
+    },
+
+    // 다음에 채워질 자리의 한가운데
+    goldTarget(i) {
+        const box = $('hud-gold').getBoundingClientRect(), { step, size } = this.goldSlot;
+        return { x: box.left + i * step + size / 2, y: box.top + size / 2 };
+    },
+
+    setMood(mood) {
+        if(document.body.dataset.mood === mood) return;
+        document.body.dataset.mood = mood;
+        document.querySelector('meta[name="theme-color"]').content = { day: '#e4ecd8', dusk: '#f6dfa4', night: '#141f3d' }[mood];
+        this.drawGolds();
+    },
+
     showCombo() {
         clearTimeout(this.comboTimer);
-        this.comboAnimation?.cancel();
-        if(this.combo < 2) { $('combo').classList.remove('show'); document.body.classList.remove('fever'); return; }
-        document.body.classList.toggle('fever', isFever(this.combo));
+        this.comboAnimations.forEach((animation) => animation.cancel());
+        this.comboAnimations = [];
+        if(this.combo < 2) { this.hideCombo(); return; }
+        this.setMood(moodOf(this.combo));
         $('combo-text').textContent = `${this.combo}번 연속`;
         $('combo').classList.add('show');
         Music.level = this.combo;
         this.bump($('combo-text'), 1.12 + Math.min(0.18, this.combo * 0.02));
-        this.comboAnimation = $('combo-bar').animate([{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }], { duration: COMBO_WINDOW_MS, fill: 'forwards' });
+        this.comboAnimations = [
+            $('combo-bar').animate([{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }], { duration: COMBO_WINDOW_MS, fill: 'forwards' }),
+            $('glow').animate([{ opacity: Math.min(1, this.combo * 0.2) }, { opacity: 0 }], COMBO_WINDOW_MS),
+        ];
         this.comboTimer = setTimeout(() => this.hideCombo(), COMBO_WINDOW_MS);
     },
 
     hideCombo() {
         clearTimeout(this.comboTimer);
+        this.comboAnimations.forEach((animation) => animation.cancel());
+        this.comboAnimations = [];
         $('combo').classList.remove('show');
-        document.body.classList.remove('fever');
+        this.setMood('day');
         Music.level = 0;
     },
 

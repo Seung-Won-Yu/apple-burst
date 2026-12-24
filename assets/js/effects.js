@@ -30,7 +30,7 @@ const Fx = {
             });
         }
     },
-    // 황금 사과는 터지지 않고 점수 쪽으로 날아가 모인다.
+    // 황금 사과는 터지지 않고 위쪽 빈자리로 날아가 모인다.
     fly(row, x, y, to, draw, onArrive) {
         this.bits.push({ kind: 'fly', row, x, y, from: { x, y }, to, bend: { x: x + (to.x - x) * 0.25, y: Math.min(y, to.y) - draw * 1.3 }, w: draw, onArrive, age: 0, life: 0.62 });
     },

@@ -6,13 +6,13 @@ const Game = {
     phase: "start", cursor: null, active: false, paused: false, desktopLayout: false, wideBoard: false,
     dpr: 1, vw: 0, vh: 0, board: { x: 0, y: 0, w: 0, h: 0, cell: 0, pad: 0 },
     score: 0, time: DEFAULT_TIME, mode: "classic", modeTime: DEFAULT_TIME,
-    cleared: 0, gold: 0, shakes: 0, combo: 0, maxCombo: 0, lastHitAt: 0, bigPops: 0, biggestPop: 0,
+    cleared: 0, gold: 0, goldShown: 0, goldTotal: 0, goldSlot: null, shakes: 0, combo: 0, maxCombo: 0, lastHitAt: 0, bigPops: 0, biggestPop: 0,
     introEndsAt: 0, roundEndsAt: 0, pausedAt: 0, timer: null, startingBest: 0, startingClear: 0, startingPace: null, hits: [], seed: 0, clearTime: 0, lastActAt: 0, day: '', roundLayout: '', opened: null, growing: null, varietyTimer: null, restAt: 0, restStale: true, freeze: null, missed: null, challenge: null, challengePlayed: false,
     grid: [], waves: [], hover: null, recordShown: false, drag: null, ring: null, ringOut: null, tutorial: null,
     hero: { yaw: 0, pitch: 0, vyaw: 0, vpitch: 0, tyaw: 0, tpitch: 0, squash: 0, vsquash: 0, turn: 0, shown: false, drag: null, quality: 1 },
     pointerId: null, frameId: 0, lastFrame: 0, fontsReady: null,
     nick: DEFAULT_NICK,
-    audioCtx: null, audioMaster: null, audioEnabled: false, soundOn: false, musicOn: true, toastTimer: null, comboTimer: null, comboAnimation: null,
+    audioCtx: null, audioMaster: null, audioEnabled: false, soundOn: false, musicOn: true, toastTimer: null, comboTimer: null, comboAnimations: [],
 
     init() {
         this.nick = this.cleanNick(store.get('apple_nick') || "") || DEFAULT_NICK;
@@ -55,7 +55,7 @@ const Game = {
         window.OnlineRanking?.begin();
         Pile.clear(); Fx.clear();
         if(fromStart) this.burstHero();
-        this.score = 0; this.cleared = 0; this.gold = 0; this.shakes = 0; this.hits = []; this.clearTime = 0; this.missed = null; this.recordShown = false; this.waves = []; this.hover = this.cursor = null; this.time = this.modeTime;
+        this.score = 0; this.cleared = 0; this.gold = this.goldShown = this.goldTotal = 0; this.shakes = 0; this.hits = []; this.clearTime = 0; this.missed = null; this.recordShown = false; this.waves = []; this.hover = this.cursor = null; this.time = this.modeTime;
         this.combo = 0; this.maxCombo = 0; this.lastHitAt = 0; this.bigPops = 0; this.biggestPop = 0;
         // 기록은 시작할 때의 날짜와 배치로 견주고 저장한다. 하다가 자정을 넘기거나 창 크기를 바꿔도 섞이지 않는다.
         this.day = dayKey(); this.roundLayout = this.desktopLayout ? "desktop" : "mobile";
@@ -73,8 +73,9 @@ const Game = {
 
         this.layout();
         this.bake();
-        const rival = this.challenge?.mode === this.mode ? this.challenge : null;
-        this.buildBoard(rival?.seed ?? (this.mode === "daily" ? dailySeed(this.day) : Math.floor(Math.random() * 0x100000000)));
+        this.buildBoard(this.rival()?.seed ?? (this.mode === "daily" ? dailySeed(this.day) : Math.floor(Math.random() * 0x100000000)));
+        this.goldTotal = this.grid.flat().filter((apple) => apple.gold).length;
+        this.drawGolds();
         const now = performance.now();
         const intro = reducedMotion.matches ? 0 : INTRO_MS;
         this.dropIn(now + (fromStart && intro ? 60 : 0));
@@ -99,6 +100,8 @@ const Game = {
             if(next > 0 && next <= 5) {
                 this.playSound("tick", { remaining: next });
                 this.haptic("tick");
+                $('count').textContent = next;
+                $('count').animate([{ opacity: 0, transform: reducedMotion.matches ? 'none' : 'scale(1.16)' }, { opacity: 0.62, transform: 'none', offset: 0.2 }, { opacity: 0.4, transform: 'none', offset: 0.75 }, { opacity: 0, transform: 'none' }], { duration: 990, easing: 'ease-out' });
                 $('alarm').animate([{ opacity: 0 }, { opacity: 1, offset: 0.18 }, { opacity: 0 }], { duration: 760, easing: 'ease-out' });
             }
             Music.hurry = next <= 10;
@@ -121,7 +124,7 @@ const Game = {
         clearTimeout(this.timer);
         this.cancelDrag();
         this.pointerId = null;
-        this.comboAnimation?.pause();
+        this.comboAnimations.forEach((animation) => animation.pause());
         clearTimeout(this.comboTimer);
         // 멈춘 동안 숫자를 미리 풀 수 없게 가린다.
         this.grid.flat().forEach((apple) => { apple.hide = true; });
@@ -139,7 +142,7 @@ const Game = {
         if(this.tutorial) this.tutorial.at += gone;
         this.grid.flat().forEach((apple) => { apple.hide = false; });
         if(this.combo >= 2) {
-            this.comboAnimation?.play();
+            this.comboAnimations.forEach((animation) => animation.play());
             this.comboTimer = setTimeout(() => this.hideCombo(), Math.max(0, this.lastHitAt + COMBO_WINDOW_MS - performance.now()));
         }
         this.showScreen("game");
@@ -206,7 +209,7 @@ const Game = {
         // 결과 화면에서 다음 품종이 얼마나 찼는지 보여 준다. 이번 판에 모은 만큼 차오른다.
         this.growing = grown && { ...grown, to: open > before ? 1 : nextVariety(this.getGold()).ratio };
         if(this.mode === "daily") this.keepStreak();
-        if(this.challenge?.mode === this.mode) this.challengePlayed = true;
+        if(this.rival()) this.challengePlayed = true;
         const now = performance.now(), cell = this.board.cell;
         this.hover = this.cursor = null;
         // 난좌를 뒤집은 것처럼 남은 사과가 쏟아진다. 바로 옆에 있던 10 하나만 잠깐 남겨 보여 준다.
@@ -246,12 +249,12 @@ const Game = {
         this.phase = "result";
         this.grid = []; this.missed = null; Fx.clear();
         $('time-up').hidden = true;
-        const challenge = this.challenge?.mode === this.mode ? this.challenge : null;
+        const challenge = this.rival();
         $('res-title').textContent = this.mode === "daily" ? (this.getStreak() > 1 ? `오늘의 상자 ${this.getStreak()}일째` : "오늘의 상자에서 딴 사과") : this.time > 0 ? "딴 사과" : `${this.modeTime}초 동안 딴 사과`;
         $('res-combo').textContent = `${this.maxCombo.toLocaleString()}번`;
         $('res-biggest-pop').textContent = `${this.biggestPop.toLocaleString()}개`;
         $('res-gold-row').hidden = !this.gold;
-        $('res-gold').textContent = `${this.gold}개`;
+        $('res-gold').textContent = `${this.gold}/${this.goldTotal}`;
         $('retry-button').textContent = `${this.modeTime}초 다시 하기`;
         if(this.mode === "daily") $('retry-button').textContent = "오늘의 상자 다시 하기";
         if(challenge) $('retry-button').textContent = "같은 판 다시 하기";

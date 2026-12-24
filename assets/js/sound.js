@@ -42,6 +42,7 @@ const Music = {
         if(step % 8 === 0 || step % 8 === 3 || step % 8 === 6) this.tone(chord[0] - 12, at, 0.3, 0.026);
         if(this.level >= 2 || this.hurry) this.shaker(at, step % 2 ? 0.0045 : 0.0025);
         if(this.level >= FEVER_COMBO && this.TUNE[step]) this.tone(this.TUNE[step] + 12, at, 0.3, 0.0085, true);
+        if(this.level >= NIGHT_COMBO && this.TUNE[step]) this.tone(this.TUNE[step] + 24, at + 0.02, 0.5, 0.004);
     },
     tone(midi, at, length, volume, bright = false) {
         const pitch = 440 * 2 ** ((midi - 69) / 12);

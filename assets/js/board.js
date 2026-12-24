@@ -61,18 +61,15 @@ Object.assign(Game, {
             this.addWave(rect.x + rect.w / 2, rect.y + rect.h / 2, 0.42 + points * 0.12 + (fever ? 0.3 : 0), points >= 4 ? 0 : points * 1.6 + (fever ? 2.5 : 0));
             // 네 개 이상은 터지는 순간 그림만 잠깐 멈춰 무게를 준다. 입력은 멈추지 않는다.
             if(points >= 4 && !reducedMotion.matches) this.freeze = { from: now + 60, to: now + 60 + Math.min(110, points * 18) };
-            if(!this.recordShown && this.startingBest > 0 && this.score > this.startingBest) {
+            // 한 번에 하나만 외친다. 기록을 넘는 순간이 가장 먼저다.
+            const left = BOX_SIZE - this.cleared, rival = this.rival(), target = rival ? rival.score : this.startingBest;
+            if(!this.recordShown && target > 0 && this.score > target) {
                 this.recordShown = true;
-                this.addWave(this.board.x + this.board.w, this.board.y, 1.1);
                 this.bump($('hud-goal'), 1.35);
-                this.playSound("best");
-            }
-            if(Math.floor(this.score / MILESTONE) > Math.floor((this.score - points) / MILESTONE)) {
-                const b = this.board;
-                Fx.text(`${Math.floor(this.score / MILESTONE) * MILESTONE}개!`, b.x + b.w / 2, b.y + b.h / 2, Math.min(b.cell * 1.7, 96), '#ffd24a', 1.1);
-                this.addWave(b.x + b.w / 2, b.y + b.h / 2, 1.2);
-                this.playSound("mile");
-            }
+                this.callout(rival ? rival.beaten : "새 기록!", rival ? 0.62 : 1, "best");
+            } else if(Math.floor(this.score / MILESTONE) > Math.floor((this.score - points) / MILESTONE)) this.callout(`${Math.floor(this.score / MILESTONE) * MILESTONE}개!`);
+            else if(left && left <= LAST_APPLES && left + sel.items.length > LAST_APPLES) this.callout(`${left}개 남았어요!`, 0.72);
+            else if(this.combo % NIGHT_COMBO === 0) this.callout(`${this.combo}번 연속!`, 0.84);
             if(this.tutorial) { this.tutorial = null; store.set(TUTORIAL_KEY, "1"); }
             this.showCombo();
             this.playSound("hit", { points, combo: this.combo });
@@ -98,17 +95,37 @@ Object.assign(Game, {
         this.wake();
     },
 
+    // 판 한가운데에 크게 외치고 판 전체가 한 번 출렁인다.
+    callout(text, scale = 1, sound = "mile") {
+        const b = this.board, x = this.ctx;
+        let size = Math.min(b.cell * 1.7, 96) * scale;
+        // 이름이 긴 친구를 넘어도 판 밖으로 나가지 않게 맞춘다.
+        x.font = `900 ${size}px ${FONT}`;
+        size *= Math.min(1, b.w * 0.86 / x.measureText(text).width);
+        Fx.text(text, b.x + b.w / 2, b.y + b.h / 2, size, '#ffd24a', 1.1);
+        this.addWave(b.x + b.w / 2, b.y + b.h / 2, 1.2);
+        this.playSound(sound);
+    },
+
+    // 황금 사과 하나가 위쪽 빈자리에 들어갔다.
+    landGold() {
+        this.goldShown++;
+        this.drawGolds();
+        if(this.active && this.goldShown === this.goldTotal) this.callout("황금 사과 다 땄어요!", 0.6);
+    },
+
     burst(apple, r, c) {
         const { x, y } = this.cellCenter(r, c), unit = this.board.cell, power = apple.power || 1;
         apple.gone = true;
-        if(reducedMotion.matches) return;
+        if(reducedMotion.matches) { if(apple.gold) this.landGold(); return; }
         if(apple.gold) {
-            const target = $('v-score').getBoundingClientRect();
+            const target = this.goldTarget(this.goldShown + Fx.bits.filter((bit) => bit.kind === 'fly').length);
             Fx.ring(x, y, unit, 1.6);
             Fx.juice(x, y, unit, 16, power, 0.9, true);
-            Fx.fly(apple.v, x, y, { x: target.x + target.width / 2, y: target.y + target.height / 2 }, Art.size / this.dpr, () => {
-                this.bump($('v-score-wrap'), 1.3);
-                Fx.juice(target.x + target.width / 2, target.y + target.height / 2, unit * 0.6, 12, 1, 1, true);
+            Fx.fly(apple.v, x, y, target, Art.size / this.dpr, () => {
+                this.landGold();
+                this.bump($('hud-gold'), 1.18);
+                Fx.juice(target.x, target.y, unit * 0.6, 12, 1, 1, true);
             });
             this.playSound("gold");
             return;

@@ -7,7 +7,7 @@ Object.assign(Game, {
         this.modeTime = this.mode === "rush" ? 60 : 120;
         if(!this.active) this.time = this.modeTime;
         if(remember) store.set('apple_mode', this.mode);
-        $('challenge-banner').hidden = this.challenge?.mode !== this.mode;
+        $('challenge-banner').hidden = !this.rival();
         for(const name of ["daily", "rush", "classic"]) $(`mode-${name}`).setAttribute('aria-pressed', String(this.mode === name));
         $('mode-picker').dataset.mode = this.mode;
         this.updateBest();
@@ -24,6 +24,9 @@ Object.assign(Game, {
         $('best-value').textContent = clear ? `모두 따기 ${clear.toFixed(1)}초` : best ? `${BOX_SIZE}개 중 ${best}개` : "아직 없어요";
         const streak = this.mode === "daily" ? this.getStreak() : 0;
         $('best-label').textContent = this.mode !== "daily" ? "내 최고 기록" : streak > 1 ? `오늘 기록 · ${streak}일째` : "오늘 기록";
+        const waiting = store.get(TUTORIAL_KEY) === "1" && this.readStreak()?.day !== this.day;
+        $('mode-daily').classList.toggle('fresh', waiting);
+        $('mode-daily').setAttribute('aria-label', waiting ? "오늘의 상자, 아직 안 했어요" : "오늘의 상자");
         this.updateVarieties();
         window.OnlineRanking?.render();
     },
@@ -56,18 +59,19 @@ Object.assign(Game, {
 
     getLocalPace() { return unpackPace(store.get(this.getRecordKey("pace"))); },
 
+    readStreak() {
+        try { return JSON.parse(store.get(STREAK_KEY)); } catch(error) { return null; }
+    },
+
     // 오늘까지 이어진 연속 도전. 어제도 오늘도 안 했으면 0.
     getStreak() {
-        let record = null;
-        try { record = JSON.parse(store.get(STREAK_KEY)); } catch(error) { record = null; }
+        const record = this.readStreak();
         if(!record?.day) return 0;
         return wholeNumber(record.day === this.day ? record.streak : nextStreak(record, this.day).streak - 1);
     },
 
     keepStreak() {
-        let record = null;
-        try { record = JSON.parse(store.get(STREAK_KEY)); } catch(error) { record = null; }
-        store.set(STREAK_KEY, JSON.stringify(nextStreak(record, this.day)));
+        store.set(STREAK_KEY, JSON.stringify(nextStreak(this.readStreak(), this.day)));
     },
 
     // 지난 날의 '오늘의 상자' 기록은 다시 볼 일이 없어 지운다.
@@ -165,10 +169,13 @@ Object.assign(Game, {
         // 새 사과가 계속 들어오던 예전 판의 도전장은 견줄 수 없어 넘긴다.
         if(score < 1 || score > BOX_SIZE || !/^[0-9a-z]{1,7}$/.test(box)) return;
         const nick = this.cleanNick(params.get('nick') || "");
-        this.challenge = { mode, score, seed: Number.parseInt(box, 36) >>> 0, pace: unpackPace(params.get('pace'), score), name: nick && nick !== DEFAULT_NICK ? `${nick}님` : "친구" };
+        this.challenge = { mode, score, seed: Number.parseInt(box, 36) >>> 0, pace: unpackPace(params.get('pace'), score), name: nick && nick !== DEFAULT_NICK ? `${nick}님` : "친구", beaten: nick && nick !== DEFAULT_NICK ? `${nick}님을 넘었어요!` : "친구를 넘었어요!" };
         this.setMode(mode, false);
         $('challenge-banner').textContent = `${this.challenge.name}${nick && nick !== DEFAULT_NICK ? '이' : '가'} ${score}개 딴 바로 그 판이에요`;
     },
+
+    // 지금 하는 판의 상대. 다른 모드를 고르면 도전장은 잠시 쉰다.
+    rival() { return this.challenge?.mode === this.mode ? this.challenge : null; },
 
     // 도전장 판을 한 번 끝내고 처음으로 돌아오면 다시 새 상자로 한다.
     leaveChallenge() {

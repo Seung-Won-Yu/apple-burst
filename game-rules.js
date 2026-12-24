@@ -4,6 +4,7 @@
     const BIG_POP_MIN_APPLES = 3;
     const DRAG_SLACK = 0.2;
     const FEVER_COMBO = 5;
+    const NIGHT_COMBO = 10;
     const GOLD_PER_CELLS = 36;
     const PACE_STEP = 5;
     // 어느 기기에서나 같은 상자 한 개, 사과 170개. 휴대폰은 세워서 쓴다.
@@ -362,6 +363,11 @@
         return Number.isFinite(combo) && combo >= FEVER_COMBO;
     }
 
+    // 연속이 길어질수록 하루가 저문다. 낮, 노을, 밤.
+    function moodOf(combo) {
+        return !isFever(combo) ? 'day' : combo >= NIGHT_COMBO ? 'night' : 'dusk';
+    }
+
     function boardForLayout(layout) {
         return layout === "desktop" ? DESKTOP_BOARD : MOBILE_BOARD;
     }
@@ -401,6 +407,8 @@
         goldCount,
         isFever,
         FEVER_COMBO,
+        NIGHT_COMBO,
+        moodOf,
         boardForLayout,
     });
 

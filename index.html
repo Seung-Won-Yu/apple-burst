@@ -76,7 +76,7 @@
         .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
         #app { position: fixed; inset: 0; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-        #tray, #rest, #stage { position: absolute; pointer-events: none; }
+        #sky, #tray, #count, #rest, #stage, #glow, #alarm { position: absolute; pointer-events: none; }
         body:not([data-screen="game"]) #rest { visibility: hidden; }
         #stage { inset: 0; z-index: 2; width: 100%; height: 100%; }
         #tray {
@@ -85,14 +85,31 @@
             transition: opacity 0.18s ease-out, transform 0.32s var(--ease-out);
         }
         body[data-screen="game"] #tray { opacity: 1; transform: none; }
-        /* 5번 연속: 화면이 노을빛으로 바뀐다. */
-        body.fever { background: #f6dfa4; }
-        body.fever #combo-text, body.fever .hud-note.new { color: var(--red-dark); }
-        body.fever #combo-text { font-size: 1.25em; }
-        #glow { position: absolute; pointer-events: none; opacity: 0; box-shadow: 0 0 0 4px #ffc933, 0 0 60px 14px rgba(255, 176, 32, 0.75); transition: opacity 0.4s ease-out; }
-        body.fever #glow { opacity: 1; }
-        /* 마지막 5초: 난좌 테두리가 1초마다 붉게 뛴다. */
-        #alarm { position: absolute; pointer-events: none; opacity: 0; box-shadow: 0 0 0 3px var(--red), 0 0 34px 4px rgba(196, 40, 26, 0.55); }
+        /* 연속이 이어지면 하루가 저문다. 5번부터 노을, 10번부터 밤. 하늘은 한 장을 겹쳐 두고 투명도만 바꾼다. */
+        body[data-mood="dusk"], body[data-mood="night"] { background: #f6dfa4; }
+        [data-mood="dusk"] #combo-text, [data-mood="night"] #combo-text { font-size: 1.25em; }
+        [data-mood="dusk"] #combo-text, [data-mood="dusk"] .hud-note.new { color: var(--red-dark); }
+        #sky {
+            inset: 0; opacity: 0; transition: opacity 0.7s ease-out;
+            background:
+                radial-gradient(circle at 8% 5%, #fff 1px, transparent 2px), radial-gradient(circle at 21% 2.5%, #ffeebc 1.2px, transparent 2.2px),
+                radial-gradient(circle at 34% 7%, #fff 0.8px, transparent 1.8px), radial-gradient(circle at 47% 3%, #fff 1.3px, transparent 2.3px),
+                radial-gradient(circle at 59% 6.5%, #ffeebc 0.9px, transparent 1.9px), radial-gradient(circle at 72% 2%, #fff 1px, transparent 2px),
+                radial-gradient(circle at 83% 5.5%, #fff 1.4px, transparent 2.4px), radial-gradient(circle at 95% 3.5%, #ffeebc 1px, transparent 2px),
+                radial-gradient(circle at 1.6% 24%, #fff 1.2px, transparent 2.2px), radial-gradient(circle at 98.2% 19%, #fff 1px, transparent 2px),
+                radial-gradient(circle at 2.6% 47%, #ffeebc 1px, transparent 2px), radial-gradient(circle at 97.4% 41%, #ffeebc 1.3px, transparent 2.3px),
+                radial-gradient(circle at 1.3% 71%, #fff 0.9px, transparent 1.9px), radial-gradient(circle at 98.6% 66%, #fff 1.1px, transparent 2.1px),
+                linear-gradient(#141f3d, #26375f 55%, #47517f);
+        }
+        body[data-mood="night"] #sky { opacity: 1; }
+        [data-mood="night"] #hud { --ink: #f7f4e6; --muted: #c6cee2; --line: rgba(255, 255, 255, 0.24); --red: #ff9a86; color: var(--ink); }
+        [data-mood="night"] #combo-text { color: #ffd24a; }
+        [data-mood="night"] #combo-bar { background: #ffd24a; }
+        /* 판 둘레의 빛은 연속이 끊기기까지 남은 시간만큼 옅어진다. */
+        #glow { opacity: 0; box-shadow: 0 0 0 4px #ffc933, 0 0 60px 14px rgba(255, 176, 32, 0.75); }
+        /* 마지막 5초: 비운 난좌 바닥에 남은 초가 비치고 테두리가 붉게 뛴다. */
+        #count { display: grid; place-items: center; overflow: hidden; opacity: 0; color: #fbfdf3; font-weight: 900; line-height: 1; letter-spacing: -0.04em; }
+        #alarm { opacity: 0; box-shadow: 0 0 0 3px var(--red), 0 0 34px 4px rgba(196, 40, 26, 0.55); }
 
         .screen { position: absolute; inset: 0; z-index: 3; padding: var(--top) var(--edge) var(--bottom); pointer-events: none; }
         .screen button, .screen input, .sheet { pointer-events: auto; }
@@ -151,6 +168,8 @@
         .variety:active .seed { transform: scale(0.7); }
         .mode-btn { position: relative; min-height: var(--control); padding: 0; white-space: nowrap; border: 0; background: transparent; color: var(--muted); cursor: pointer; border-radius: var(--radius); }
         .mode-btn[aria-pressed="true"] { color: var(--ink); }
+        /* 오늘 아직 열지 않은 상자 */
+        .mode-btn.fresh::after { content: ""; position: absolute; width: 6px; height: 6px; margin: 2px 0 0 3px; border-radius: 50%; background: var(--red); }
         #start-button { width: 100%; }
         .intro { position: relative; }
         /* 아이콘 획의 오른쪽 끝을 아래 버튼의 오른쪽 선에 맞춘다. */
@@ -166,6 +185,8 @@
         .hud-time { display: flex; align-items: center; justify-content: flex-start; }
         .hud-score { display: flex; align-items: flex-start; justify-content: flex-end; }
         .hud-note { color: var(--muted); font-size: var(--t-note); line-height: 1.2; margin-top: 4px; white-space: nowrap; }
+        #hud-gold { display: block; width: 7.14em; height: 1.6em; margin: 3px 0 -3px -0.255em; font-size: var(--t-note); }
+        #hud .hud-score small { color: var(--muted); }
         .hud-score > div { text-align: right; }
         /* 아이콘 획의 오른쪽 끝을 게임판 오른쪽 선에 맞춘다. */
         .hud-score .icon-btn { margin: calc((var(--t-figure) - 44px) / 2) -17px 0 0; }
@@ -231,7 +252,8 @@
         @media (max-width: 340px), (max-height: 620px) {
             :root { --t-title: 2rem; --t-score: 5.5rem; --control: 46px; }
             #combo { min-width: 58px; font-size: 0.875rem; }
-            body.fever #combo-text { font-size: 1.08em; }
+            [data-mood="dusk"] #combo-text, [data-mood="night"] #combo-text { font-size: 1.08em; }
+            #hud .hud-score small { font-size: 0.9375rem; }
             .best { padding-bottom: 8px; }
         }
         /* PC: 글과 버튼은 왼쪽 한 줄기, 사과는 나머지 화면 전체 */
@@ -256,19 +278,28 @@
             :root { --t-title: 3.25rem; --t-score: 8rem; --control: 50px; --top: 20px; --bottom: 20px; }
             .controls { margin-top: 32px; }
         }
+        /* 크게 확대한 창처럼 아주 낮고 넓은 화면에서는 결과 버튼을 한 줄에 놓는다. */
+        @media (min-width: 480px) and (max-height: 380px) {
+            :root { --t-score: 4rem; }
+            .result-actions { grid-template-columns: 1.5fr 1fr 1fr; }
+            .result-actions .primary { grid-column: auto; }
+            .result-actions .btn { padding: 0 8px; }
+        }
         @media (prefers-reduced-motion: reduce) {
             *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
         }
     </style>
 </head>
-<body data-screen="start">
+<body data-screen="start" data-mood="day">
 
 <div id="rotate-notice" role="status" aria-live="polite">
     <p>휴대폰을 세로로 돌려 주세요</p>
 </div>
 
 <main id="app">
+    <div id="sky" aria-hidden="true"></div>
     <canvas id="tray" aria-hidden="true"></canvas>
+    <div id="count" aria-hidden="true"></div>
     <canvas id="rest" aria-hidden="true"></canvas>
     <canvas id="stage" role="img" aria-label="사과 게임판. 드래그해서 합계 10을 만드세요."></canvas>
     <div id="glow" aria-hidden="true"></div>
@@ -304,7 +335,7 @@
         <div class="hud-time">
             <div>
                 <div class="figure"><span id="v-time">60</span><small>초</small></div>
-                <div id="hud-left" class="hud-note">남은 사과 170</div>
+                <canvas id="hud-gold" role="img" aria-label="황금 사과"></canvas>
             </div>
         </div>
         <div id="combo" role="status" aria-live="polite">
@@ -313,7 +344,7 @@
         </div>
         <div class="hud-score">
             <div>
-                <div id="v-score-wrap" class="figure"><span id="v-score">0</span><small>점</small></div>
+                <div id="v-score-wrap" class="figure"><span id="v-score">0</span><small>/170</small></div>
                 <div id="hud-goal" class="hud-note"></div>
             </div>
             <button type="button" class="icon-btn" aria-label="잠깐 멈추기" data-do="pause">

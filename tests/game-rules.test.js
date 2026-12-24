@@ -42,6 +42,7 @@ const {
     resultMessage,
     goldCount,
     isFever,
+    moodOf,
     boardForLayout,
 } = require('../game-rules.js');
 
@@ -254,6 +255,10 @@ test('노을빛 모드는 5번 연속부터 켜진다', () => {
     assert.equal(isFever(4), false);
     assert.equal(isFever(5), true);
     assert.equal(isFever(Number.NaN), false);
+});
+
+test('연속이 이어지면 낮에서 노을, 밤으로 바뀐다', () => {
+    assert.deepEqual([0, 4, 5, 9, 10, 40, Number.NaN].map(moodOf), ['day', 'day', 'dusk', 'dusk', 'night', 'night', 'day']);
 });
 
 test('글꼴 파일에 화면 글자가 빠짐없이 들어 있다', () => {
