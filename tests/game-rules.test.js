@@ -3,6 +3,12 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
+const root = path.join(__dirname, '..');
+const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
+// 게임이 실제로 불러오는 스크립트. 꺼 둔 온라인 랭킹은 들어가지 않는다.
+const scripts = [...read('index.html').matchAll(/<script defer src="([^"]+)"/g)].map((match) => match[1]);
+const game = () => scripts.map(read).join('\n');
+
 const {
     SCORE_VERSION,
     COMBO_WINDOW_MS,
@@ -241,8 +247,7 @@ test('황금 사과는 판 크기에 맞춰 섞이고 점수는 그대로 1점�
     assert.equal(goldCount(MOBILE_BOARD.rows, MOBILE_BOARD.cols), 5);
     assert.equal(goldCount(DESKTOP_BOARD.rows, DESKTOP_BOARD.cols), 5);
     assert.equal(goldCount(1, 1), 1);
-    const index = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-    assert.match(index, /const points = scoreForApples\(sel\.items\.length\);/);
+    assert.match(game(), /const points = scoreForApples\(sel\.items\.length\);/);
 });
 
 test('노을빛 모드는 5번 연속부터 켜진다', () => {
@@ -252,21 +257,17 @@ test('노을빛 모드는 5번 연속부터 켜진다', () => {
 });
 
 test('글꼴 파일에 화면 글자가 빠짐없이 들어 있다', () => {
-    const root = path.join(__dirname, '..');
-    const glyphs = fs.readFileSync(path.join(root, 'assets/fonts/glyphs.txt'), 'utf8');
-    const source = ['index.html', 'game-rules.js']
-        .map((file) => fs.readFileSync(path.join(root, file), 'utf8')).join('\n')
+    const glyphs = read('assets/fonts/glyphs.txt');
+    const source = `${read('index.html')}\n${game()}`
         .replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->|^\s*\/\/.*$/gm, '');
     const missing = [...new Set(source.match(/[가-힣]/g))].filter((char) => !glyphs.includes(char));
     assert.deepEqual(missing, [], 'tools/build-fonts.py를 다시 돌려 주세요');
 });
 
 test('공개 게임은 행사 전용 문구 없이 하나의 기본 주소를 사용한다', () => {
-    const root = path.join(__dirname, '..');
-    const index = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-    const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
-    const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.webmanifest'), 'utf8'));
-    const publicText = `${index}\n${readme}`;
+    const readme = read('README.md');
+    const manifest = JSON.parse(read('manifest.webmanifest'));
+    const publicText = `${read('index.html')}\n${game()}\n${readme}`;
 
     assert.doesNotMatch(publicText, /ais7|인공지능사관학교|멘토매칭데이/);
     assert.equal(manifest.start_url, './');
@@ -277,12 +278,10 @@ test('공개 게임은 행사 전용 문구 없이 하나의 기본 주소를 �
 });
 
 test('결과 화면에서 같은 모드 재도전과 모드 변경을 모두 제공한다', () => {
-    const index = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-
-    assert.match(index, /id="retry-button"[^>]*>60초 다시 하기<\/button>/);
-    assert.match(index, /onclick="Game\.showLobby\(\)">모드 바꾸기<\/button>/);
-    assert.match(index, /document\.getElementById\('retry-button'\)\.innerText = `\$\{this\.modeTime\}초 다시 하기`/);
-    assert.match(index, /showLobby\(\) \{/);
+    const index = read('index.html');
+    assert.match(index, /id="retry-button"[^>]*data-do="start"[^>]*>60초 다시 하기<\/button>/);
+    assert.match(index, /data-do="lobby"[^>]*>모드 바꾸기<\/button>/);
+    assert.match(game(), /\$\('retry-button'\)\.textContent = `\$\{this\.modeTime\}초 다시 하기`/);
 });
 
 test('깨진 저장값은 0으로 읽는다', () => {
@@ -292,7 +291,27 @@ test('깨진 저장값은 0으로 읽는다', () => {
 });
 
 test('저장소는 store를 거쳐서만 쓴다', () => {
-    const index = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-    const outside = index.replace(/const store = \{[\s\S]*?\n\};/, '');
+    const outside = game().replace(/const store = \{[\s\S]*?\n\};/, '');
     assert.doesNotMatch(outside, /localStorage/);
+});
+
+test('불러오는 스크립트가 모두 있고, 버튼마다 할 일이 정해져 있다', () => {
+    for(const file of scripts) assert.ok(fs.existsSync(path.join(root, file)), file);
+    const list = read('assets/js/input.js').match(/const ACTIONS = \{([\s\S]*?)\n\};/)[1];
+    const known = [...list.matchAll(/^    (\w+):/gm)].map((match) => match[1]);
+    const used = [...new Set([...read('index.html').matchAll(/data-do="(\w+)"/g)].map((match) => match[1]))];
+    assert.deepEqual(used.filter((name) => !known.includes(name)), []);
+    assert.deepEqual(known.filter((name) => !used.includes(name)), []);
+});
+
+test('온라인 랭킹은 꺼져 있다', () => {
+    assert.doesNotMatch(read('index.html'), /firebase|online-ranking/i);
+    assert.doesNotMatch(game(), /firebase|https?:\/\//i);
+});
+
+test('나눈 파일끼리 같은 함수를 두 번 정의하지 않는다', () => {
+    const names = scripts.filter((file) => file.startsWith('assets/js/')).flatMap((file) => [...read(file).matchAll(/^Object\.assign\(Game, \{([\s\S]*?)^\}\);|^const Game = \{([\s\S]*?)^\};/gm)]
+        .flatMap((match) => [...(match[1] || match[2]).matchAll(/^    (?:async )?(\w+)\([^\n]*\) \{/gm)].map((found) => found[1])));
+    assert.ok(names.length > 90);
+    assert.deepEqual(names.filter((name, index) => names.indexOf(name) !== index), []);
 });

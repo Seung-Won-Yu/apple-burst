@@ -1,0 +1,196 @@
+'use strict';
+
+/* 모드, 기록, 품종, 도전장 */
+Object.assign(Game, {
+    setMode(mode, remember = true) {
+        this.mode = ["daily", "rush"].includes(mode) ? mode : "classic";
+        this.modeTime = this.mode === "rush" ? 60 : 120;
+        if(!this.active) this.time = this.modeTime;
+        if(remember) store.set('apple_mode', this.mode);
+        $('challenge-banner').hidden = this.challenge?.mode !== this.mode;
+        for(const name of ["daily", "rush", "classic"]) $(`mode-${name}`).setAttribute('aria-pressed', String(this.mode === name));
+        $('mode-picker').dataset.mode = this.mode;
+        this.updateBest();
+        this.updateHud();
+    },
+
+    getModeLabel(mode = this.mode) {
+        return mode === "daily" ? "오늘의 상자" : mode === "rush" ? "60초" : "120초";
+    },
+
+    updateBest() {
+        const best = this.getLocalBest();
+        const clear = this.getLocalClear();
+        $('best-value').textContent = clear ? `모두 따기 ${clear.toFixed(1)}초` : best ? `${BOX_SIZE}개 중 ${best}개` : "아직 없어요";
+        const streak = this.mode === "daily" ? this.getStreak() : 0;
+        $('best-label').textContent = this.mode !== "daily" ? "내 최고 기록" : streak > 1 ? `오늘 기록 · ${streak}일째` : "오늘 기록";
+        this.updateVarieties();
+        window.OnlineRanking?.render();
+    },
+
+    getRecordKey(kind, mode = this.mode) {
+        // 오늘의 상자는 날마다 다른 판이라 기록도 날짜별로 둔다.
+        return `apple_${kind}_v${SCORE_VERSION}_${this.getLayoutKey()}_${mode === "daily" ? `daily-${this.day}` : mode}`;
+    },
+
+    getLayoutKey() {
+        return this.phase !== "start" && this.roundLayout || (this.desktopLayout ? "desktop" : "mobile");
+    },
+
+    getBestKey(mode = this.mode) {
+        return this.getRecordKey("best", mode);
+    },
+
+    getLocalBest(mode = this.mode) {
+        return wholeNumber(store.get(this.getBestKey(mode)), BOX_SIZE);
+    },
+
+    setLocalBest(score, mode = this.mode) {
+        store.set(this.getBestKey(mode), score);
+    },
+
+    getLocalClear() {
+        const time = Number(store.get(this.getRecordKey("clear")));
+        return time > 0 && time <= DEFAULT_TIME ? time : 0;
+    },
+
+    getLocalPace() { return unpackPace(store.get(this.getRecordKey("pace"))); },
+
+    // 오늘까지 이어진 연속 도전. 어제도 오늘도 안 했으면 0.
+    getStreak() {
+        let record = null;
+        try { record = JSON.parse(store.get(STREAK_KEY)); } catch(error) { record = null; }
+        if(!record?.day) return 0;
+        return wholeNumber(record.day === this.day ? record.streak : nextStreak(record, this.day).streak - 1);
+    },
+
+    keepStreak() {
+        let record = null;
+        try { record = JSON.parse(store.get(STREAK_KEY)); } catch(error) { record = null; }
+        store.set(STREAK_KEY, JSON.stringify(nextStreak(record, this.day)));
+    },
+
+    // 지난 날의 '오늘의 상자' 기록은 다시 볼 일이 없어 지운다.
+    dropOldDays() {
+        for(const key of store.keys()) if(/^apple_.+_daily-/.test(key) && !key.endsWith(this.day)) store.remove(key);
+    },
+
+    getGold() { return wholeNumber(store.get(GOLD_KEY)); },
+
+    applyVariety() {
+        const at = VARIETIES.findIndex(({ id }) => id === store.get(VARIETY_KEY));
+        Art.use(VARIETIES[at > 0 && at < openVarieties(this.getGold()) ? at : 0]);
+    },
+
+    drawVarieties() {
+        const box = $('varieties'), open = openVarieties(this.getGold());
+        if(!box.children.length) VARIETIES.forEach((variety, i) => {
+            const button = document.createElement('button');
+            button.type = 'button'; button.className = 'variety';
+            button.append(Object.assign(document.createElement('span'), { className: 'seed' }));
+            button.addEventListener('click', () => this.pickVariety(i));
+            box.append(button);
+        });
+        // 화면 배율이 그대로면 다시 그리지 않는다.
+        if(box.dataset.dpr !== String(this.dpr)) VARIETIES.forEach((variety, i) => Art.drawSeed(box.children[i].firstChild, variety));
+        box.dataset.dpr = this.dpr;
+        const next = nextVariety(this.getGold());
+        VARIETIES.forEach((variety, i) => Art.fillSeed(box.children[i].firstChild, i < open ? 1 : i === next?.index ? next.ratio : 0));
+        this.updateVarieties();
+    },
+
+    updateVarieties() {
+        clearTimeout(this.varietyTimer);
+        const gold = this.getGold(), open = openVarieties(gold);
+        $('variety-name').textContent = Art.variety.name;
+        $('variety-note').textContent = open < VARIETIES.length ? `황금 사과 ${gold}/${VARIETY_NEEDS[open]}` : `황금 사과 ${gold}개`;
+        [...$('varieties').children].forEach((button, i) => {
+            button.setAttribute('aria-pressed', String(VARIETIES[i] === Art.variety));
+            button.setAttribute('aria-label', i < open ? VARIETIES[i].name : `잠긴 품종, 황금 사과 ${VARIETY_NEEDS[i]}개`);
+        });
+    },
+
+    pickVariety(i) {
+        const need = VARIETY_NEEDS[i] - this.getGold(), h = this.hero;
+        if(need > 0) {
+            // 잠긴 품종을 누르면 그 자리에서 이름과 필요한 개수를 잠깐 보여 준다.
+            $('variety-name').textContent = VARIETIES[i].name;
+            $('variety-note').textContent = `황금 사과 ${VARIETY_NEEDS[i]}개에 열려요`;
+            clearTimeout(this.varietyTimer);
+            this.varietyTimer = setTimeout(() => this.updateVarieties(), 2200);
+            if(!reducedMotion.matches) $('varieties').children[i].firstChild.animate([{ rotate: '0deg' }, { rotate: '-9deg' }, { rotate: '7deg' }, { rotate: '0deg' }], { duration: 260, easing: 'ease-out' });
+            this.playSound("miss");
+            return;
+        }
+        if(VARIETIES[i] === Art.variety) return;
+        Art.use(VARIETIES[i]);
+        store.set(VARIETY_KEY, VARIETIES[i].id);
+        this.updateVarieties();
+        this.playSound("ready");
+        this.haptic("ready");
+        // 고른 사과가 한 바퀴 돌며 나타난다.
+        if(!reducedMotion.matches) { h.tyaw += Math.PI * 2; h.turn += Math.PI * 2; h.vsquash += 1.2; }
+        this.wake();
+        const later = window.requestIdleCallback || ((fn) => setTimeout(fn, 200));
+        later(() => { if(this.phase === "start") this.bake(); }, { timeout: 1500 });
+    },
+
+    cleanNick(value) {
+        return String(value || "")
+            .normalize("NFKC")
+            .replace(/[^\p{L}\p{N}_ -]/gu, "")
+            .replace(/\s+/g, " ")
+            .trim()
+            .slice(0, MAX_NICK)
+            .toUpperCase();
+    },
+
+    buildShareUrl() {
+        const url = new URL(window.location.href);
+        url.search = ""; url.hash = "";
+        url.searchParams.set('challenge', '1');
+        url.searchParams.set('mode', this.mode === "rush" ? "rush" : "classic");
+        url.searchParams.set('score', Math.max(0, Math.round(this.score)));
+        url.searchParams.set('box', this.seed.toString(36));
+        url.searchParams.set('pace', packPace(paceOf(this.hits, this.modeTime)));
+        if(this.nick !== DEFAULT_NICK) url.searchParams.set('nick', this.nick);
+        return url.toString();
+    },
+
+    loadChallenge() {
+        const params = new URLSearchParams(window.location.search);
+        if(params.get('challenge') !== '1') return;
+        const mode = params.get('mode') === "rush" ? "rush" : "classic";
+        const score = Math.round(Number(params.get('score')) || 0), box = params.get('box') || "";
+        // 새 사과가 계속 들어오던 예전 판의 도전장은 견줄 수 없어 넘긴다.
+        if(score < 1 || score > BOX_SIZE || !/^[0-9a-z]{1,7}$/.test(box)) return;
+        const nick = this.cleanNick(params.get('nick') || "");
+        this.challenge = { mode, score, seed: Number.parseInt(box, 36) >>> 0, pace: unpackPace(params.get('pace'), score), name: nick && nick !== DEFAULT_NICK ? `${nick}님` : "친구" };
+        this.setMode(mode, false);
+        $('challenge-banner').textContent = `${this.challenge.name}${nick && nick !== DEFAULT_NICK ? '이' : '가'} ${score}개 딴 바로 그 판이에요`;
+    },
+
+    // 도전장 판을 한 번 끝내고 처음으로 돌아오면 다시 새 상자로 한다.
+    leaveChallenge() {
+        if(!this.challenge || !this.challengePlayed) return;
+        this.challenge = null; this.challengePlayed = false;
+        window.history.replaceState(null, '', window.location.pathname);
+        this.setMode(store.get('apple_mode') || "classic");
+    },
+
+    share() {
+        const text = this.clearTime ? `사과 팡팡에서 170개를 ${this.clearTime.toFixed(1)}초에 모두 땄어요. 같은 판으로 붙어 볼래요?`
+            : `사과 팡팡 ${this.mode === "daily" ? "오늘의 상자에서" : `${this.getModeLabel()} 동안`} ${this.score}개 땄어요. 같은 판으로 붙어 볼래요?`;
+        const message = `${text} ${this.buildShareUrl()}`;
+        const copy = () => navigator.clipboard?.writeText(message)
+            .then(() => this.showToast("도전장을 복사했어요"))
+            .catch(() => window.prompt("도전장을 복사해 주세요", message));
+        if(navigator.share) {
+            navigator.share({ title: '사과 팡팡', text: message }).catch((error) => {
+                // 공유 창을 그냥 닫은 것은 복사하지 않는다.
+                if(error?.name !== "AbortError") copy();
+            });
+        } else if(navigator.clipboard) copy();
+        else window.prompt("도전장을 복사해 주세요", message);
+    },
+});

@@ -12,7 +12,10 @@ from fontTools.ttLib import TTFont
 
 root = Path(__file__).resolve().parent.parent
 source = Path(sys.argv[1])
-text = (root / "index.html").read_text("utf-8") + (root / "game-rules.js").read_text("utf-8")
+index = (root / "index.html").read_text("utf-8")
+# 게임이 실제로 불러오는 파일만 본다. 꺼 둔 온라인 랭킹의 글자는 넣지 않는다.
+scripts = re.findall(r'<script defer src="([^"]+)"', index)
+text = "\n".join([index] + [(root / name).read_text("utf-8") for name in scripts])
 # 주석에만 나오는 글자는 뺀다.
 text = re.sub(r"/\*.*?\*/|<!--.*?-->|^\s*//.*?$", "", text, flags=re.S | re.M)
 glyphs = sorted(set(chr(c) for c in range(0x20, 0x7F)) | set(re.findall(r"[가-힣×·…–]", text)))
